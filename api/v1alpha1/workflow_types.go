@@ -1099,12 +1099,15 @@ type WorkflowStatus struct {
 	Namespace string `json:"namespace,omitempty"`
 
 	// succeededNodesRef references the ConfigMap holding this Workflow's
-	// succeeded-nodes list (comma-separated node names). It is written on terminal
-	// success and on terminal failure. A node is listed only if it passed every
-	// iteration: on terminal failure the list is the nodes of groups that
-	// succeeded in the final iteration, minus every node in the failed-nodes
-	// list, so a node that failed an earlier iteration is never listed as
-	// succeeded.
+	// succeeded-nodes list (comma-separated node names). It is written on
+	// terminal success, and on terminal failure when the passed set is not
+	// empty. When the set is empty, the ConfigMap is not created and this
+	// field stays unset. On terminal failure the list is the nodes of groups
+	// that succeeded in the final iteration, minus every node recorded as
+	// failed, so a node that a failing Job attributed a failure to is not
+	// listed as succeeded. A group can fail without attributing nodes (a
+	// Job that exceeds timeoutPerJob while unschedulable, or a lost Job),
+	// and those nodes are not subtracted.
 	// +optional
 	SucceededNodesRef *corev1.TypedLocalObjectReference `json:"succeededNodesRef,omitempty"`
 

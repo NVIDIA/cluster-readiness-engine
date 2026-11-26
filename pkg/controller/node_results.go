@@ -51,21 +51,31 @@ func succeededNodesForWorkflow(workflow *nvcrev1alpha1.Workflow) []string {
 
 // succeededNodesExcludingFailed returns the passed set for a Workflow that has
 // reached terminal failure: the nodes succeededNodesForWorkflow takes from the
-// final iteration, minus every node in the Workflow's failed-nodes ConfigMap.
+// final iteration, minus every node recorded as failed in the Workflow's
+// failed-nodes ConfigMap.
 //
-// The ConfigMap merges the failed nodes of every group, iteration and attempt,
-// so a node that failed in an earlier iteration and passed the last one is not
-// reported as passed. ADR-062 set that contract ("partial passes from a
+// The ConfigMap merges the failed nodes of every group, iteration and attempt
+// that a failing Job attributed to specific nodes. A node that failed with
+// attribution in an earlier iteration and passed the last one is not reported
+// as passed. That is the ADR-062 rule this guards ("partial passes from a
 // category that ultimately failed are never reported as succeeded"); without
-// the subtraction a multi-iteration run listed the same node in both refs
-// (issue #470).
+// the subtraction a multi-iteration run listed the same attributed node in
+// both refs (issue #470).
+//
+// Two reachable paths fail a group without attributing any nodes, and those
+// nodes are not subtracted: failTimedOutJob leaves FailedNodes empty when the
+// Job exceeds timeoutPerJob while its pods are unschedulable, so the workload
+// never ran there, and failGroupForLostJob reaches a Failed group with no Job
+// to read nodes from. Under Pinned placement the group's nodes survive
+// rollover, but under Unpinned they do not, so the subtraction stays
+// ConfigMap-based and does not invent nodes those paths omitted.
 //
 // The ConfigMap is located by FailedNodesRef, or by its deterministic name
 // when the ref has not been set on this copy. A missing ConfigMap means no
 // node failed with attribution, so nothing is subtracted. Any other read
 // error is returned: the terminal status is written only once, and writing a
-// passed set that may include failed nodes would publish the contract break
-// this guards against.
+// passed set that may include attributed failed nodes would publish the
+// contract break this guards against.
 func (r *WorkflowReconciler) succeededNodesExcludingFailed(
 	ctx context.Context, workflow *nvcrev1alpha1.Workflow,
 ) ([]string, error) {

@@ -54,19 +54,24 @@ type multiIterationGroup struct {
 type multiIterationJobIn struct {
 	// Outcome is one of: succeeded, threshold (Succeeded plus
 	// ValidationFailed), hardware (HardwareFailed plus Failed), workload
-	// (Failed).
+	// (Failed), unscheduled-timeout (Failed with JobTimedOut and no
+	// FailedNodes, the failTimedOutJob path when pods were unschedulable).
 	Outcome string `json:"outcome"`
-	// FailedNodes overrides the nodes the Job reports as failed. Defaults to
-	// the group's nodes for every outcome but succeeded.
-	FailedNodes []string `json:"failedNodes,omitempty"`
+	// FailedNodes overrides the nodes the Job reports as failed. When the
+	// key is omitted, the group's nodes are used for every outcome but
+	// succeeded and unscheduled-timeout. An empty list attributes no
+	// nodes, which is also the default for unscheduled-timeout and the
+	// shape of failGroupForLostJob.
+	FailedNodes *[]string `json:"failedNodes,omitempty"`
 }
 
 // Attempt outcomes in input.yaml.
 const (
-	miOutcomeSucceeded = "succeeded"
-	miOutcomeThreshold = "threshold"
-	miOutcomeHardware  = "hardware"
-	miOutcomeWorkload  = "workload"
+	miOutcomeSucceeded          = "succeeded"
+	miOutcomeThreshold          = "threshold"
+	miOutcomeHardware           = "hardware"
+	miOutcomeWorkload           = "workload"
+	miOutcomeUnscheduledTimeout = "unscheduled-timeout"
 )
 
 type multiIterationOutput struct {
@@ -96,13 +101,17 @@ type multiIterationHistoryOut struct {
 //     condition, and a hardware failure in JobHardwareFailed, instead of the
 //     generic IterationsFailed. The Jobs of succeeded groups are still deleted
 //     at rollover.
-//   - On terminal failure a node that failed any iteration is not in the
-//     succeeded-nodes list (ADR-062), including under Unpinned placement where
-//     iteration 2 ran on different nodes.
+//   - On terminal failure a node that a failing Job attributed a failure to
+//     is not in the succeeded-nodes list (ADR-062), including under Unpinned
+//     placement where iteration 2 ran on different nodes.
+//   - A group that fails iteration 1 without attributing nodes (an
+//     unschedulable timeout) and passes iteration 2 still lists those nodes
+//     as succeeded, because the ConfigMap has nothing to subtract.
 //   - The kept Job is deleted with the Workflow.
 //   - A group that fails and then passes on retry within one iteration is
 //     pinned as it behaves today on a Succeeded Workflow: its nodes are in both
-//     lists. That case is tracked separately from #470.
+//     lists. That case is tracked separately from #470. On a Failed Workflow
+//     the same transient failure is already subtracted from the passed set.
 func TestMultiIterationFailure(t *testing.T) {
 	p := testutil.TestCaseParser{
 		Subdir:         "multi-iteration-failure",
@@ -252,7 +261,7 @@ func runOneIteration(
 			return nil, fmt.Errorf("iteration %d: group %d is %q, input has %q", iteration, gi, g.Name, gin.Name)
 		}
 		for ai, att := range gin.Attempts {
-			job, err := newMultiIterationJob(ns, gin, att, iteration, ai)
+			job, err := newMultiIterationJob(r, wf, ns, gin, att, iteration, ai)
 			if err != nil {
 				return nil, err
 			}
@@ -298,11 +307,12 @@ func runOneIteration(
 	return fresh, nil
 }
 
-func newMultiIterationJob(ns string, g multiIterationGroup, att multiIterationJobIn, iteration, attempt int) (*nvcrev1alpha1.Job, error) {
-	name := fmt.Sprintf("wf-%s-iter-%d", g.Name, iteration)
-	if attempt > 0 {
-		name = fmt.Sprintf("%s-retry-%d", name, attempt)
-	}
+func newMultiIterationJob(r *WorkflowReconciler, wf *nvcrev1alpha1.Workflow, ns string, g multiIterationGroup, att multiIterationJobIn, iteration, attempt int) (*nvcrev1alpha1.Job, error) {
+	// Use the production name so a single-iteration, single-group fixture
+	// gets wf-job / wf-job-retry-N, not wf-group-0-iter-1. The harness
+	// still keeps every synthesized Job; in production, attempt 0 is
+	// retired before the retry launches, so those two never coexist.
+	name := r.getGroupJobName(wf, g.Name, iteration, attempt)
 	ts := metav1.NewTime(time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC))
 	cond := func(t, reason string) metav1.Condition {
 		return metav1.Condition{Type: t, Status: metav1.ConditionTrue, Reason: reason, LastTransitionTime: ts}
@@ -311,8 +321,14 @@ func newMultiIterationJob(ns string, g multiIterationGroup, att multiIterationJo
 		Name: name, Namespace: ns,
 		Labels: map[string]string{labelWorkflowTracking: "wf", "nvcre.nvidia.com/group": g.Name},
 	}
-	failedNodes := att.FailedNodes
-	if failedNodes == nil {
+	var failedNodes []string
+	switch {
+	case att.FailedNodes != nil:
+		failedNodes = *att.FailedNodes
+	case att.Outcome == miOutcomeUnscheduledTimeout:
+		// failTimedOutJob attributes nothing when the Job timed out while
+		// unschedulable. Leave the list empty.
+	case att.Outcome != miOutcomeSucceeded:
 		failedNodes = g.Nodes
 	}
 	var reason nvcrev1alpha1.NodeFailureReason
@@ -335,6 +351,12 @@ func newMultiIterationJob(ns string, g multiIterationGroup, att multiIterationJo
 	case miOutcomeWorkload:
 		job.Status.Conditions = []metav1.Condition{cond(nvcrev1alpha1.JobFailed, "WorkloadFailed")}
 		reason = ReasonWorkloadFailed
+	case miOutcomeUnscheduledTimeout:
+		job.Status.Conditions = []metav1.Condition{cond(nvcrev1alpha1.JobFailed, ReasonJobTimedOut)}
+		if len(failedNodes) > 0 {
+			job.Status.FailedNodes = noderesults.NodesWithFailureDetails(failedNodes, ReasonWorkloadFailed, att.Outcome)
+		}
+		return job, nil
 	default:
 		return nil, fmt.Errorf("unknown outcome %q", att.Outcome)
 	}

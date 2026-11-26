@@ -2007,7 +2007,9 @@ spec:
                       description: |-
                         succeededNodesRef references the ConfigMap holding this category's
                         succeeded-nodes list (comma-separated node names). Copied from the Workflow.
-                        A node is listed only if it passed every iteration of the category.
+                        On a failed category the list is the nodes that passed the final
+                        iteration, minus every node recorded as failed. A group can fail
+                        without attributing nodes, and those nodes are not subtracted.
                       properties:
                         apiGroup:
                           description: |-

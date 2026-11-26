@@ -12,7 +12,7 @@
     "n0 WorkloadFailed"
   ],
   "jobs": [
-    "wf-group-0-iter-1",
-    "wf-group-0-iter-1-retry-1"
+    "wf-job",
+    "wf-job-retry-1"
   ]
 }

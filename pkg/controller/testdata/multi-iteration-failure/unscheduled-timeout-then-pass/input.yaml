@@ -1,0 +1,15 @@
+# A group can fail without attributing nodes. failTimedOutJob leaves
+# FailedNodes empty when the Job exceeds timeoutPerJob while unschedulable,
+# and failGroupForLostJob is the same from the subtraction's point of view.
+# group-0 fails iteration 1 that way and passes iteration 2; group-1 passes
+# both. The failed-nodes ConfigMap is empty, so subtraction removes nothing
+# and group-0's nodes are published as succeeded. The Workflow still fails
+# (IterationsFailed) because iteration 1 had a failed group, and iteration 1's
+# Job is kept.
+iterations:
+  - groups:
+      - {name: group-0, nodes: [n0, n1], attempts: [{outcome: unscheduled-timeout}]}
+      - {name: group-1, nodes: [n2, n3], attempts: [{outcome: succeeded}]}
+  - groups:
+      - {name: group-0, nodes: [n0, n1], attempts: [{outcome: succeeded}]}
+      - {name: group-1, nodes: [n2, n3], attempts: [{outcome: succeeded}]}

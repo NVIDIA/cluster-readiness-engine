@@ -468,8 +468,10 @@ type WorkloadRunStatus struct {
 	ResolvedFabric Fabric `json:"resolvedFabric,omitempty"`
 
 	// succeededNodesRef references the ConfigMap holding the underlying Workflow's
-	// succeeded-nodes list (comma-separated node names). A node is listed only
-	// if it passed every iteration.
+	// succeeded-nodes list (comma-separated node names). On a failed run the
+	// list is the nodes that passed the final iteration, minus every node
+	// recorded as failed. A group can fail without attributing nodes, and
+	// those nodes are not subtracted.
 	// +optional
 	SucceededNodesRef *corev1.TypedLocalObjectReference `json:"succeededNodesRef,omitempty"`
 
