@@ -5,12 +5,23 @@
 package mcp
 
 import (
+	"fmt"
+	"time"
+
 	"github.com/spf13/cobra"
+	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	"github.com/NVIDIA/cluster-readiness-engine/pkg/kubeconfig"
 	"github.com/NVIDIA/cluster-readiness-engine/pkg/mcpserver"
 	"github.com/NVIDIA/cluster-readiness-engine/pkg/render"
 )
+
+// defaultRequestTimeout bounds each API request the server makes. Without it,
+// an API server that accepts the connection but never answers holds a tool
+// call forever: controller-runtime's first-use discovery does not take the
+// call's context, so neither a cancel nor stdin closing ends it. 30s leaves
+// room for the measurement Lists a large report needs.
+const defaultRequestTimeout = 30 * time.Second
 
 // NewCommand returns the "mcp" cobra command.
 func NewCommand(version string) *cobra.Command {
@@ -31,6 +42,7 @@ func NewCommand(version string) *cobra.Command {
 func newServeCommand(version string) *cobra.Command {
 	configFlags := kubeconfig.NewConfigFlags(true)
 	configFlags.Namespace = nil // the namespace is a per-tool argument
+	requestTimeout := defaultRequestTimeout
 
 	cmd := &cobra.Command{
 		Use:   "serve",
@@ -57,7 +69,10 @@ Most MCP clients spawn this command themselves, e.g.:
   }`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			c, err := render.NewK8sClient(configFlags)
+			if requestTimeout < 0 {
+				return fmt.Errorf("--request-timeout must not be negative, got %s", requestTimeout)
+			}
+			c, err := newClient(configFlags, requestTimeout)
 			if err != nil {
 				return err
 			}
@@ -65,5 +80,19 @@ Most MCP clients spawn this command themselves, e.g.:
 		},
 	}
 	configFlags.AddFlags(cmd.Flags())
+	cmd.Flags().DurationVar(&requestTimeout, "request-timeout", defaultRequestTimeout,
+		"Time limit for each API request (0 means no limit)")
 	return cmd
+}
+
+// newClient builds the server's client with every API request bounded by
+// timeout, so a tool call against an unresponsive API server ends with an
+// error instead of hanging.
+func newClient(cf *kubeconfig.ConfigFlags, timeout time.Duration) (client.Client, error) {
+	restConfig, err := cf.ToRESTConfig()
+	if err != nil {
+		return nil, fmt.Errorf("load kubeconfig: %w", err)
+	}
+	restConfig.Timeout = timeout
+	return render.NewK8sClientForConfig(restConfig)
 }
