@@ -96,7 +96,9 @@ nvcrectl workloadrun report <name> [flags]
 
 ## nvcrectl workloadrun status
 
-Prints the current status of a WorkloadRun.
+Prints the current status of a WorkloadRun: `Pending`, `InProgress`,
+`Succeeded` or `Failed`. With `-o json` it also prints the name, the namespace
+and `failedNodes`, the names of the failed nodes (`[]` when none failed).
 
 ```bash
 nvcrectl workloadrun status <name> [flags]

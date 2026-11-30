@@ -1,0 +1,62 @@
+
+╔════════════════════════════════════════════════════════════════╗
+║                       WorkloadRun Report                       ║
+╚════════════════════════════════════════════════════════════════╝
+
+  Name:      run-ok
+  Platform:  onprem
+  GPU:       h100
+  Nodes:     2
+
+┌────────────────────────────────────────────────────────────────┐
+│  workloadrun/run-ok                                            │
+├────────────────────────────────────────────────────────────────┤
+│  Status:    Succeeded                                          │
+│  Runtime:   10m 0s                                             │
+│  Scale:     full-scale                                         │
+│  Nodes/Job: 2                                                  │
+│  Jobs:      1                                                  │
+└────────────────────────────────────────────────────────────────┘
+
+┌────────────────────────────────────────────────────────────────┐
+│  Summary                                                       │
+├────────────────────────────────────────────────────────────────┤
+│  Categories:   1/1 passed                                      │
+│  Failed Nodes: none                                            │
+│  Result:       PASSED                                          │
+└────────────────────────────────────────────────────────────────┘
+
+--- results.json ---
+{
+  "title": "WorkloadRun Report",
+  "name": "run-ok",
+  "platform": "onprem",
+  "gpu": "h100",
+  "totalNodes": 2,
+  "categories": [
+    {
+      "domain": "workloadrun",
+      "variant": "run-ok",
+      "status": "Succeeded",
+      "runtime": "10m 0s",
+      "runtimeSeconds": 600,
+      "testScale": "full-scale",
+      "nodesPerJob": 2,
+      "jobs": 1
+    }
+  ],
+  "failedNodes": [],
+  "result": "PASSED",
+  "nodeResults": [
+    {
+      "name": "gpu-node-01",
+      "group": "group-0",
+      "status": "Passed"
+    },
+    {
+      "name": "gpu-node-02",
+      "group": "group-0",
+      "status": "Passed"
+    }
+  ]
+}
