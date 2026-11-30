@@ -21,6 +21,7 @@ import (
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
 	clientgoscheme "k8s.io/client-go/kubernetes/scheme"
+	"k8s.io/client-go/rest"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/yaml"
 
@@ -435,7 +436,13 @@ func NewK8sClient(cf *kubeconfig.ConfigFlags) (client.Client, error) {
 	if err != nil {
 		return nil, fmt.Errorf("load kubeconfig: %w", err)
 	}
+	return NewK8sClientForConfig(restConfig)
+}
 
+// NewK8sClientForConfig builds a controller-runtime client from an already
+// resolved rest config, for callers that adjust it first (for example to set
+// a request timeout).
+func NewK8sClientForConfig(restConfig *rest.Config) (client.Client, error) {
 	s := runtime.NewScheme()
 	_ = clientgoscheme.AddToScheme(s)
 	_ = nvcrev1alpha1.AddToScheme(s)

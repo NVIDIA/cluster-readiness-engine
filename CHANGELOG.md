@@ -17,6 +17,14 @@ followed them.
 
 ### Fixed
 
+- `nvcrectl mcp serve` bounds each API request with a new `--request-timeout`
+  flag (default `30s`) (#633). With no timeout, a tool call against an API
+  server that accepted the connection but never answered blocked forever:
+  controller-runtime's first-use discovery does not take the call's context,
+  so neither a cancel nor stdin closing ended it, and the process could not
+  exit. A timeout on the Certification read now ends the call with a tool
+  error. A later read that times out is skipped like any other best-effort
+  read, so the report comes back without that data.
 - A Certification sets its `ValidationFailed` condition when a category's
   Workflow misses its performance thresholds (#600). The condition was defined
   but never set, so a threshold miss showed only as `Failed` with reason
