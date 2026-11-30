@@ -15,6 +15,13 @@ followed them.
 
 ## [Unreleased]
 
+### Fixed
+
+- `nvcrectl workloadrun status -o json` writes `"failedNodes": []` when no
+  node failed, instead of leaving the key out (#643). An absent key reads as
+  "unknown", not "none", and every other `failedNodes` output already writes
+  `[]`.
+
 ## [0.15.0] - 2026-12-07
 
 ### Fixed
