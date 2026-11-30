@@ -1,0 +1,28 @@
+### get_certification_status
+{
+  "categories": [],
+  "conditions": [],
+  "excludedNodes": [],
+  "failedNodes": [],
+  "name": "cert-pending",
+  "namespace": "default",
+  "result": "RUNNING"
+}
+### get_certification_report
+{
+  "report": {
+    "categories": [],
+    "failedNodes": [],
+    "gpu": "",
+    "name": "cert-pending",
+    "platform": "",
+    "result": "RUNNING",
+    "totalNodes": 0
+  }
+}
+### list_failed_nodes
+{
+  "failedNodes": [],
+  "name": "cert-pending",
+  "namespace": "default"
+}

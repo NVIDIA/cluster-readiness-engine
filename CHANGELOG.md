@@ -17,6 +17,13 @@ followed them.
 
 ### Fixed
 
+- `nvcrectl certification report --results-file` and the MCP
+  `get_certification_report` tool write `"categories": []` instead of `null`
+  for a Certification with no category status yet, and
+  `nvcrectl workloadrun report --results-file` writes `"failedNodes": []`
+  instead of `null` when no node failed (#634). The MCP status tool already
+  returned `[]` for the same object, and an agent reads `null` as "unknown",
+  not "none".
 - A Certification sets its `ValidationFailed` condition when a category's
   Workflow misses its performance thresholds (#600). The condition was defined
   but never set, so a threshold miss showed only as `Failed` with reason
