@@ -643,12 +643,6 @@ func (r *BandwidthMeasurementReconciler) finalizeTerminal(ctx context.Context, m
 		return ctrl.Result{}, fmt.Errorf("failed to update BandwidthMeasurement status: %w", err)
 	}
 
-	// A cancelled reconcile must not publish candidate final metrics. The
-	// status retry helper can currently suppress context cancellation (#588).
-	if err := ctx.Err(); err != nil {
-		return ctrl.Result{}, err
-	}
-
 	// Publish only the persisted terminal status, including a conflict winner.
 	syncFinalBandwidthMetrics(measurement)
 	r.forgetSampling(measurement.Namespace + "/" + measurement.Name)

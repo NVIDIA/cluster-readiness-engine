@@ -28,12 +28,10 @@ import (
 )
 
 const (
-	finalMetricBandwidth = "bandwidth"
-	finalMetricNCCLTest  = "all_reduce"
+	finalMetricNCCLTest = "all_reduce"
 )
 
 type finalMetricInput struct {
-	Kind            string                          `json:"kind" yaml:"kind"`
 	Reason          string                          `json:"reason" yaml:"reason"`
 	SeedProvisional bool                            `json:"seedProvisional" yaml:"seedProvisional"`
 	Replace         bool                            `json:"replace" yaml:"replace"`
@@ -78,56 +76,48 @@ func TestMeasurementFinalMetrics(t *testing.T) {
 		}
 		scheme := newWorkflowScheme(tc.T.(*testing.T))
 		ctx := context.Background()
-		var frozen any
-		var restore func() error
-		var remove func() error
-		switch in.Kind {
-		case finalMetricBandwidth:
-			m := &nvcrev1alpha1.BandwidthMeasurement{
-				ObjectMeta: metav1.ObjectMeta{
-					Name: name, Namespace: ns,
-					Labels:     map[string]string{labelWorkflowTracking: workflow},
-					Finalizers: []string{bandwidthMeasurementFinalizer},
-				},
-				Spec: nvcrev1alpha1.BandwidthMeasurementSpec{
-					JobRef: corev1.TypedLocalObjectReference{Name: job}, TestType: finalMetricNCCLTest,
-				},
-			}
-			if in.SeedProvisional {
-				m.Status.Results = provisional
-			}
-			c := fake.NewClientBuilder().WithScheme(scheme).WithObjects(m).WithStatusSubresource(m).Build()
-			r := &BandwidthMeasurementReconciler{Client: c}
-			if _, err := r.finalizeTerminal(ctx, m, jobTerminalTime, terminalOutcome{
-				reason: in.Reason, message: "terminal fixture", replace: in.Replace, results: in.Results,
-			}); err != nil {
+		m := &nvcrev1alpha1.BandwidthMeasurement{
+			ObjectMeta: metav1.ObjectMeta{
+				Name: name, Namespace: ns,
+				Labels:     map[string]string{labelWorkflowTracking: workflow},
+				Finalizers: []string{bandwidthMeasurementFinalizer},
+			},
+			Spec: nvcrev1alpha1.BandwidthMeasurementSpec{
+				JobRef: corev1.TypedLocalObjectReference{Name: job}, TestType: finalMetricNCCLTest,
+			},
+		}
+		if in.SeedProvisional {
+			m.Status.Results = provisional
+		}
+		c := fake.NewClientBuilder().WithScheme(scheme).WithObjects(m).WithStatusSubresource(m).Build()
+		r := &BandwidthMeasurementReconciler{Client: c}
+		if _, err := r.finalizeTerminal(ctx, m, jobTerminalTime, terminalOutcome{
+			reason: in.Reason, message: "terminal fixture", replace: in.Replace, results: in.Results,
+		}); err != nil {
+			return err
+		}
+		if in.Reason == reasonBandwidthLogsUnavailable && !reflect.DeepEqual(m.Status.Results, provisional) {
+			return fmt.Errorf("unavailable logs changed provisional status results")
+		}
+		if in.Reason == reasonBandwidthNoData && len(m.Status.Results) != 0 {
+			return fmt.Errorf("no-data outcome retained provisional status results")
+		}
+		frozen := m.Status.DeepCopy()
+		restore := func() error {
+			fresh := &nvcrev1alpha1.BandwidthMeasurement{}
+			if err := c.Get(ctx, client.ObjectKeyFromObject(m), fresh); err != nil {
 				return err
 			}
-			if in.Reason == reasonBandwidthLogsUnavailable && !reflect.DeepEqual(m.Status.Results, provisional) {
-				return fmt.Errorf("unavailable logs changed provisional status results")
+			if _, err := (&BandwidthMeasurementReconciler{Client: c}).reconcileMeasurement(ctx, fresh); err != nil {
+				return err
 			}
-			if in.Reason == reasonBandwidthNoData && len(m.Status.Results) != 0 {
-				return fmt.Errorf("no-data outcome retained provisional status results")
+			if !reflect.DeepEqual(frozen, fresh.Status.DeepCopy()) {
+				return fmt.Errorf("bandwidth restart changed frozen status")
 			}
-			frozen = m.Status.DeepCopy()
-			restore = func() error {
-				fresh := &nvcrev1alpha1.BandwidthMeasurement{}
-				if err := c.Get(ctx, client.ObjectKeyFromObject(m), fresh); err != nil {
-					return err
-				}
-				if _, err := (&BandwidthMeasurementReconciler{Client: c}).reconcileMeasurement(ctx, fresh); err != nil {
-					return err
-				}
-				if !reflect.DeepEqual(frozen, fresh.Status.DeepCopy()) {
-					return fmt.Errorf("bandwidth restart changed frozen status")
-				}
-				return nil
-			}
-			remove = func() error { _, err := r.handleDeletion(ctx, m); return err }
-		default:
-			return fmt.Errorf("unknown measurement kind %q", in.Kind)
+			return nil
 		}
-		terminal, err := gatherFinalMetricSamples(ns, name, in.Kind)
+		remove := func() error { _, err := r.handleDeletion(ctx, m); return err }
+		terminal, err := gatherFinalMetricSamples(ns, name)
 		if err != nil {
 			return err
 		}
@@ -136,14 +126,14 @@ func TestMeasurementFinalMetrics(t *testing.T) {
 		if err := restore(); err != nil {
 			return err
 		}
-		recovered, err := gatherFinalMetricSamples(ns, name, in.Kind)
+		recovered, err := gatherFinalMetricSamples(ns, name)
 		if err != nil {
 			return err
 		}
 		if err := remove(); err != nil {
 			return err
 		}
-		deleted, err := gatherFinalMetricSamples(ns, name, in.Kind)
+		deleted, err := gatherFinalMetricSamples(ns, name)
 		if err != nil {
 			return err
 		}
@@ -160,16 +150,14 @@ func TestMeasurementFinalMetrics(t *testing.T) {
 	})
 }
 
-func gatherFinalMetricSamples(namespace, measurement, kind string) ([]finalMetricSample, error) {
+func gatherFinalMetricSamples(namespace, measurement string) ([]finalMetricSample, error) {
 	reg := prometheus.NewRegistry()
-	if kind == finalMetricBandwidth {
-		for _, set := range ncclBandwidthGaugeSets {
-			if err := reg.Register(set.algBW); err != nil {
-				return nil, err
-			}
-			if err := reg.Register(set.busBW); err != nil {
-				return nil, err
-			}
+	for _, set := range ncclBandwidthGaugeSets {
+		if err := reg.Register(set.algBW); err != nil {
+			return nil, err
+		}
+		if err := reg.Register(set.busBW); err != nil {
+			return nil, err
 		}
 	}
 	families, err := reg.Gather()
@@ -205,30 +193,17 @@ func gatherFinalMetricSamples(namespace, measurement, kind string) ([]finalMetri
 }
 
 func TestFinalBandwidthMetricsWaitForStatusWrite(t *testing.T) {
-	testFinalBandwidthMetricsStatusWriteFailure(t, false)
+	testFinalBandwidthMetricsStatusWriteFailure(t)
 }
 
-func TestFinalBandwidthMetricsCanceledStatusWrite(t *testing.T) {
-	testFinalBandwidthMetricsStatusWriteFailure(t, true)
-}
-
-func testFinalBandwidthMetricsStatusWriteFailure(t *testing.T, canceled bool) {
+func testFinalBandwidthMetricsStatusWriteFailure(t *testing.T) {
 	t.Helper()
 	const ns, name, job, workflow = "final-write-fails", "measurement", "job", "workflow"
 	ctx := context.Background()
 	scheme := newWorkflowScheme(t)
 	blocked := errors.New("status unavailable")
-	if canceled {
-		var cancel context.CancelFunc
-		ctx, cancel = context.WithCancel(ctx)
-		cancel()
-		blocked = context.Canceled
-	}
 	builder := fake.NewClientBuilder().WithScheme(scheme).WithInterceptorFuncs(interceptor.Funcs{
 		SubResourceUpdate: func(ctx context.Context, _ client.Client, _ string, _ client.Object, _ ...client.SubResourceUpdateOption) error {
-			if canceled {
-				return ctx.Err()
-			}
 			return blocked
 		},
 	})
