@@ -24,8 +24,23 @@ followed them.
   PRO 6000 arm. `ATTENTION_BACKEND` for this entry on AWS B300 changes from `flash`
   to `auto`, as on AWS H100 (#628).
 
+## [0.14.0] - 2026-11-30
+
 ### Fixed
 
+- `nvcrectl certification report --results-file` and the MCP
+  `get_certification_report` tool write `"categories": []` instead of `null`
+  for a Certification with no category status yet, and
+  `nvcrectl workloadrun report --results-file` writes `"failedNodes": []`
+  instead of `null` when no node failed (#634). The MCP status tool already
+  returned `[]` for the same object, and an agent reads `null` as "unknown",
+  not "none".
+- Multi-worker goodput reads keep the LogProfile's `logInterval` when the two
+  workers' results are merged (#631). The merged result dropped the field, so the
+  first step of every read window was weighted as one iteration instead of the
+  profile's interval, under-counting the non-warmup training time that feeds the
+  goodput ratio. A single-pod read already carried it, so only `Multi`
+  worker-strategy profiles that set `logInterval` were affected.
 - A Certification sets its `ValidationFailed` condition when a category's
   Workflow misses its performance thresholds (#600). The condition was defined
   but never set, so a threshold miss showed only as `Failed` with reason
@@ -34,6 +49,17 @@ followed them.
   ConfigMap. The condition has reason `ThresholdViolation`, and its message
   names the categories that missed, with an options suffix that tells apart
   duplicate entries running as separate Workflows.
+### Changed
+
+- The controller image's runtime base moves to
+  `nvcr.io/nvidia/distroless/static:v4.2.2` (from v4.2.1), and the controller and
+  `nvcrectl` build against the `k8s.io` v0.36.7 libraries, up from v0.36.6
+  (#639, #640).
+
+## [0.13.0] - 2026-11-23
+
+### Fixed
+
 - A Certification keeps the fabric recorded in
   `status.categoryStatuses[].resolvedFabric` when a later pass adopts a
   Workflow an earlier one created (#566). Adopting resolves no fabric, and both
@@ -44,10 +70,6 @@ followed them.
   reached CI as a flake in the AWS GB300 integration cases. A status write lost
   outright rather than to a lagging cache still leaves nothing to keep, so that
   case records no fabric as before (#624).
-
-## [0.13.0] - 2026-11-23
-
-### Fixed
 
 - A Certification is no longer marked `Failed` while its Workflow keeps
   running when Workflow creation for a category runs again after a lost

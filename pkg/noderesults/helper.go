@@ -47,12 +47,10 @@ func NodesWithPerNodeDetails(names []string, reason nvcrev1alpha1.NodeFailureRea
 }
 
 // FailedNodeNames extracts the sorted, deduped node names from FailedNode entries.
+// It returns an empty, non-nil slice when there are none, so it serializes as [].
 func FailedNodeNames(nodes []nvcrev1alpha1.FailedNode) []string {
-	if len(nodes) == 0 {
-		return nil
-	}
 	seen := make(map[string]struct{}, len(nodes))
-	var names []string
+	names := []string{}
 	for _, fn := range nodes {
 		if fn.Name == "" {
 			continue
