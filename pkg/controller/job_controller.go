@@ -926,9 +926,8 @@ func (r *JobReconciler) updateStatusFromWorkload(ctx context.Context, job *nvcre
 		}
 
 		log.V(1).Info("Workload is running", "kind", ref.Kind, "name", ref.Name)
-		// A failed MPI launcher is recorded now, while the workload still
-		// reports running; see launcherFailureLog.
-		launcherLog := r.launcherFailureLog(ctx, job)
+		// The batch Job may remove a pod before the TrainJob reports failure.
+		failureLog := r.runningFailureLog(ctx, job, obj.GetCreationTimestamp())
 		// Persist the observation in the same status write as the condition.
 		// timeoutPerJob (Workflow controller) and the startup stall budget are
 		// measured from this timestamp, so a workload that sat suspended in an
@@ -951,10 +950,10 @@ func (r *JobReconciler) updateStatusFromWorkload(ctx context.Context, job *nvcre
 				return true
 			},
 			func(j *nvcrev1alpha1.Job) bool {
-				if launcherLog == nil || j.Status.FailureLog != nil {
+				if failureLog == nil || j.Status.FailureLog != nil {
 					return false
 				}
-				j.Status.FailureLog = launcherLog
+				j.Status.FailureLog = failureLog
 				return true
 			}); err != nil {
 			return ctrl.Result{}, fmt.Errorf("failed to update Job status: %w", err)
@@ -1517,16 +1516,14 @@ func (r *JobReconciler) setJobInProgress(ctx context.Context, job *nvcrev1alpha1
 	return r.setExclusiveCondition(ctx, job, nvcrev1alpha1.JobInProgress, reason, message, extra...)
 }
 
-// setJobSucceeded sets the Job status to Succeeded. A failure log recorded
-// from a launcher attempt that the launcher Job then retried past is dropped:
-// it describes a failure that did not decide the run.
+// setJobSucceeded sets the Job status to Succeeded and clears evidence from
+// an attempted run that succeeded after retrying.
 func (r *JobReconciler) setJobSucceeded(ctx context.Context, job *nvcrev1alpha1.Job, reason, message string) error {
 	return r.setExclusiveCondition(ctx, job, nvcrev1alpha1.JobSucceeded, reason, message, clearFailureLog)
 }
 
-// clearFailureLog drops status.failureLog. launcherFailureLog records a
-// launcher failure before the run's outcome is known, so the record goes when
-// the run succeeds anyway or restarts from a checkpoint.
+// clearFailureLog drops a provisional failure record when the workload
+// succeeds or restarts from a checkpoint.
 func clearFailureLog(j *nvcrev1alpha1.Job) bool {
 	if j.Status.FailureLog == nil {
 		return false
@@ -1657,7 +1654,7 @@ func (r *JobReconciler) captureFailureLog(ctx context.Context, job *nvcrev1alpha
 		log.Info("No failed pod available for failure log capture", "reason", reason)
 		return
 	}
-	job.Status.FailureLog = r.readFailureLog(ctx, failedPod, failedContainer)
+	job.Status.FailureLog = r.readFailureLog(ctx, failedPod, failedContainer, false)
 }
 
 // JobSet labels every pod with the names of its JobSet and replicatedJob. The
@@ -1771,18 +1768,66 @@ func (r *JobReconciler) launcherFailureLog(ctx context.Context, job *nvcrev1alph
 	if pod == nil {
 		return nil
 	}
-	return r.readFailureLog(ctx, pod, container)
+	return r.readFailureLog(ctx, pod, container, false)
+}
+
+// runningFailureLog records the first observable failure before the batch
+// Job can remove the pod. For a workload with an MPI launcher, keep the
+// launcher as the source of early evidence. For an OnFailure worker, the
+// next restart replaces LastTerminationState and its previous log.
+func (r *JobReconciler) runningFailureLog(ctx context.Context, job *nvcrev1alpha1.Job, workloadCreated metav1.Time) *nvcrev1alpha1.FailureLog {
+	if r.Clientset == nil || job.Status.FailureLog != nil {
+		return nil
+	}
+	launcherLog := r.launcherFailureLog(ctx, job)
+	if launcherLog != nil || workload.HasLauncherTarget(&job.Spec.Workload) {
+		return launcherLog
+	}
+	pods, err := newPodReader(r.Client, r.APIReader).JobPods(ctx, job.Namespace, job.Name)
+	if err != nil {
+		logf.FromContext(ctx).V(1).Info("Failed to list retrying pods for failure capture", "error", err)
+		return nil
+	}
+	var firstPod *corev1.Pod
+	var firstContainer *corev1.ContainerStatus
+	for i := range pods {
+		pod := &pods[i]
+		if pod.Spec.RestartPolicy != corev1.RestartPolicyOnFailure ||
+			pod.CreationTimestamp.Before(&workloadCreated) || isDisruptionTarget(pod) {
+			continue
+		}
+		for _, statuses := range [][]corev1.ContainerStatus{pod.Status.InitContainerStatuses, pod.Status.ContainerStatuses} {
+			for j := range statuses {
+				status := &statuses[j]
+				term := status.LastTerminationState.Terminated
+				if term == nil || term.ExitCode == 0 {
+					continue
+				}
+				if firstContainer == nil || failsBefore(term, firstContainer.LastTerminationState.Terminated) {
+					firstPod, firstContainer = pod, status
+				}
+			}
+		}
+	}
+	if firstPod == nil {
+		return nil
+	}
+	return r.readFailureLog(ctx, firstPod, firstContainer, true)
 }
 
 // readFailureLog returns the failure record of one failed container, with the
 // tail of its log. A log that cannot be read leaves the tail empty.
-func (r *JobReconciler) readFailureLog(ctx context.Context, pod *corev1.Pod, container *corev1.ContainerStatus) *nvcrev1alpha1.FailureLog {
+func (r *JobReconciler) readFailureLog(ctx context.Context, pod *corev1.Pod, container *corev1.ContainerStatus, previous bool) *nvcrev1alpha1.FailureLog {
 	log := logf.FromContext(ctx)
+	terminated := container.State.Terminated
+	if previous {
+		terminated = container.LastTerminationState.Terminated
+	}
 	fl := &nvcrev1alpha1.FailureLog{
 		PodName:  pod.Name,
 		NodeName: pod.Spec.NodeName,
-		ExitCode: container.State.Terminated.ExitCode,
-		Reason:   container.State.Terminated.Reason,
+		ExitCode: terminated.ExitCode,
+		Reason:   terminated.Reason,
 	}
 
 	// Fetch tail of logs from the failed container.
@@ -1790,6 +1835,7 @@ func (r *JobReconciler) readFailureLog(ctx context.Context, pod *corev1.Pod, con
 	logOpts := &corev1.PodLogOptions{
 		Container: container.Name,
 		TailLines: &tailLines,
+		Previous:  previous,
 	}
 	req := r.Clientset.CoreV1().Pods(pod.Namespace).GetLogs(pod.Name, logOpts)
 	stream, err := podlogs.OpenStream(ctx, req)

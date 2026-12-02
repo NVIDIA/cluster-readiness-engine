@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -219,6 +220,7 @@ func newFailureLogReconciler(t *testing.T, raw string) (*JobReconciler, *nvcrev1
 		job.Status.FailureLog = &nvcrev1alpha1.FailureLog{PodName: "recorded-earlier"}
 	}
 	c := fake.NewClientBuilder().WithScheme(scheme).WithObjects(objs...).
+		WithStatusSubresource(job, &trainerv1alpha1.TrainJob{}).
 		WithIndex(&corev1.Pod{}, nodemonitor.PodNVCREJobIndexField, func(obj client.Object) []string {
 			pod, ok := obj.(*corev1.Pod)
 			if !ok {
@@ -316,6 +318,81 @@ func TestLauncherFailureLog(t *testing.T) {
 		tc.Actual = string(b) + "\n"
 		return nil
 	})
+}
+
+// The default exec runtime leaves a failed attempt in lastState while the
+// TrainJob is running. The batch Job may delete that pod before reporting
+// failure. Capture it before deletion and clear it if a retry succeeded.
+func TestRetryingWorkloadFailureLog(t *testing.T) {
+	for _, trainCondition := range []string{trainerv1alpha1.TrainJobFailed, trainerv1alpha1.TrainJobComplete} {
+		t.Run(trainCondition, func(t *testing.T) {
+			r, job, err := newFailureLogReconciler(t, `
+workloadRef: train
+workloadCreated: 1
+pods:
+  - name: retrying-worker
+    created: 2
+    running: true
+`)
+			require.NoError(t, err)
+			ctx := context.Background()
+			initialStatus := *job.Status.DeepCopy()
+			require.NoError(t, r.Create(ctx, job))
+			job.Status = initialStatus
+			require.NoError(t, r.Status().Update(ctx, job))
+
+			var pod corev1.Pod
+			require.NoError(t, r.Get(ctx, client.ObjectKey{Namespace: job.Namespace, Name: "retrying-worker"}, &pod))
+			pod.Spec.RestartPolicy = corev1.RestartPolicyOnFailure
+			require.NoError(t, r.Update(ctx, &pod))
+			pod.Status.ContainerStatuses[0].State = corev1.ContainerState{
+				Waiting: &corev1.ContainerStateWaiting{Reason: "CrashLoopBackOff"},
+			}
+			pod.Status.ContainerStatuses[0].RestartCount = 1
+			pod.Status.ContainerStatuses[0].LastTerminationState.Terminated = &corev1.ContainerStateTerminated{
+				ExitCode: 42, FinishedAt: metav1.Now(),
+			}
+			require.NoError(t, r.Status().Update(ctx, &pod))
+
+			const logLine = "fixture-exit-42\n"
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+				if previous, _ := strconv.ParseBool(req.URL.Query().Get("previous")); !previous {
+					http.Error(w, "request must select the previous attempt", http.StatusBadRequest)
+					return
+				}
+				_, _ = io.WriteString(w, logLine)
+			}))
+			t.Cleanup(server.Close)
+			r.Clientset, err = kubernetes.NewForConfig(&rest.Config{Host: server.URL})
+			require.NoError(t, err)
+
+			_, err = r.updateStatusFromWorkload(ctx, job)
+			require.NoError(t, err)
+			require.NoError(t, r.Get(ctx, client.ObjectKeyFromObject(job), job))
+			require.False(t, r.isTerminalState(job), "a failed attempt is not a failed workload")
+			require.NotNil(t, job.Status.FailureLog)
+			require.EqualValues(t, 42, job.Status.FailureLog.ExitCode)
+			require.Equal(t, logLine, job.Status.FailureLog.Tail)
+
+			require.NoError(t, r.Delete(ctx, &pod))
+			var trainJob trainerv1alpha1.TrainJob
+			require.NoError(t, r.Get(ctx, client.ObjectKey{Namespace: job.Namespace, Name: "train"}, &trainJob))
+			trainJob.Status.Conditions = []metav1.Condition{{Type: trainCondition, Status: metav1.ConditionTrue}}
+			require.NoError(t, r.Status().Update(ctx, &trainJob))
+			_, err = r.updateStatusFromWorkload(ctx, job)
+			require.NoError(t, err)
+			require.NoError(t, r.Get(ctx, client.ObjectKeyFromObject(job), job))
+			require.True(t, r.isTerminalState(job))
+
+			if trainCondition == trainerv1alpha1.TrainJobComplete {
+				require.Nil(t, job.Status.FailureLog)
+				return
+			}
+			require.NotNil(t, job.Status.FailureLog)
+			require.EqualValues(t, 42, job.Status.FailureLog.ExitCode)
+			require.Equal(t, logLine, job.Status.FailureLog.Tail)
+		})
+	}
 }
 
 // captureTimeoutLog records the log of a Job that exceeded timeoutPerJob
