@@ -29,6 +29,75 @@ followed them.
   instead of `IterationsFailed`, and a hardware failure keeps `JobHardwareFailed`
   ([ADR-062](docs/designs/062-node-detail-propagation.md) amendment, #470).
 
+## [0.14.0] - 2026-11-30
+
+### Fixed
+
+- `nvcrectl certification report --results-file` and the MCP
+  `get_certification_report` tool write `"categories": []` instead of `null`
+  for a Certification with no category status yet, and
+  `nvcrectl workloadrun report --results-file` writes `"failedNodes": []`
+  instead of `null` when no node failed (#634). The MCP status tool already
+  returned `[]` for the same object, and an agent reads `null` as "unknown",
+  not "none".
+- Multi-worker goodput reads keep the LogProfile's `logInterval` when the two
+  workers' results are merged (#631). The merged result dropped the field, so the
+  first step of every read window was weighted as one iteration instead of the
+  profile's interval, under-counting the non-warmup training time that feeds the
+  goodput ratio. A single-pod read already carried it, so only `Multi`
+  worker-strategy profiles that set `logInterval` were affected.
+- A Certification sets its `ValidationFailed` condition when a category's
+  Workflow misses its performance thresholds (#600). The condition was defined
+  but never set, so a threshold miss showed only as `Failed` with reason
+  `WorkflowFailed`, the same as a hardware failure or a workload that broke,
+  and telling the two apart meant reading each category's failed-nodes
+  ConfigMap. The condition has reason `ThresholdViolation`, and its message
+  names the categories that missed, with an options suffix that tells apart
+  duplicate entries running as separate Workflows.
+### Changed
+
+- The controller image's runtime base moves to
+  `nvcr.io/nvidia/distroless/static:v4.2.2` (from v4.2.1), and the controller and
+  `nvcrectl` build against the `k8s.io` v0.36.7 libraries, up from v0.36.6
+  (#639, #640).
+
+## [0.13.0] - 2026-11-23
+
+### Fixed
+
+- A Certification keeps the fabric recorded in
+  `status.categoryStatuses[].resolvedFabric` when a later pass adopts a
+  Workflow an earlier one created (#566). Adopting resolves no fabric, and both
+  category status writes stored that empty value over the recorded one; nothing
+  put it back, because once the category list exists, and once a category is
+  InProgress, neither write runs again. The field read as "the fabric did not
+  choose the render" on a Certification that had rendered for one, and it
+  reached CI as a flake in the AWS GB300 integration cases. A status write lost
+  outright rather than to a lagging cache still leaves nothing to keep, so that
+  case records no fabric as before (#624).
+
+- A Certification is no longer marked `Failed` while its Workflow keeps
+  running when Workflow creation for a category runs again after a lost
+  status write. A Workflow the Certification already controls is now adopted
+  before node discovery, the capacity checks and OCI RDMA network detection
+  run again, so a cluster change in between can no longer fail it (#566).
+- Topology-aware partitioning no longer puts every target node into one group
+  larger than `nodesPerJob` when the racks are uneven. The cap on racks per group
+  was `ceil(nodesPerJob / largest rack)`, which on racks of 2, 1, 1 and 1 with
+  `nodesPerJob: 4` allows fewer racks than any group can be filled from, so no
+  full group formed and all five nodes landed in one. The cap is now the smallest
+  number of the largest racks that together hold `nodesPerJob` (#598).
+
+### Changed
+
+- `nvcrectl workloadrun run --wait` fails when it cannot write the `--results-file`
+  it was asked for, as `workloadrun report` already did. It used to print a
+  warning and exit 0 with no file. `workloadrun run` also rejects `--results-file`
+  without `--wait`, which used to exit 0 having written nothing (#564).
+- The controller image's runtime base moves to
+  `nvcr.io/nvidia/distroless/static:v4.2.1` (from v4.2.0), and `nvcrectl` builds
+  against `golang.org/x/text` v0.44.0, up from v0.43.0 (#619, #620).
+
 ## [0.12.0] - 2026-11-16
 
 ### Added
@@ -45,7 +114,6 @@ followed them.
   is recorded as `resolvedFabric` in status, and `nvcrectl certification render` and
   `nvcrectl workloadrun render` take `--fabric`
   ([ADR-110](docs/designs/110-fabric-selection.md), #576).
-
 
 - Per-component result rows ([ADR-090](https://github.com/NVIDIA/cluster-readiness-engine/blob/main/docs/designs/090-component-result-sharding.md)).
   A workload can now report a measurement per GPU, or per any component it names,
