@@ -472,8 +472,11 @@ func Build(ctx context.Context, c client.Client, cert *nvcrev1alpha1.Certificati
 		result = resultPassed
 	}
 	failedNodeDetails := CertFailedNodeDetails(ctx, c, cert)
+	// Categories starts as [] rather than null, so a Certification with no
+	// category status yet reads the same here as in the MCP status tool.
 	report := &CertReport{
 		Name:              cert.Name,
+		Categories:        []CategoryReport{},
 		FailedNodes:       failedNodeNameUnion(failedNodeDetails),
 		FailedNodeDetails: failedNodeDetails,
 		Result:            result,
