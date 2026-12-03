@@ -1,0 +1,10 @@
+# Both workers exited 0 and carry their completion index only in the
+# annotation. Both indexes are present, so the Job keeps waiting for the
+# TrainJob's verdict instead of failing as WorkloadStalled.
+pods:
+  - name: worker-0
+    phase: Succeeded
+    indexSource: annotation
+  - name: worker-1
+    phase: Succeeded
+    indexSource: annotation

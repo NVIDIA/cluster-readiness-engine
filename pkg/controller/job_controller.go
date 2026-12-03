@@ -13,6 +13,7 @@ import (
 	"sync"
 	"time"
 
+	batchv1 "k8s.io/api/batch/v1"
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/meta"
@@ -1005,10 +1006,6 @@ func (r *JobReconciler) hasCheckpoint(ctx context.Context, job *nvcrev1alpha1.Jo
 	return false
 }
 
-// jobCompletionIndexLabel is the label the Job controller puts on each pod of
-// an Indexed Job, holding the pod's completion index.
-const jobCompletionIndexLabel = "batch.kubernetes.io/job-completion-index"
-
 // workersExitedCleanly reports whether every worker pod of the current
 // workload has exited successfully (issue #575). A training framework stops
 // logging steps once it reaches its configured exit, then saves its exit
@@ -1030,8 +1027,9 @@ const jobCompletionIndexLabel = "batch.kubernetes.io/job-completion-index"
 // sibling that exited 0 says nothing about an index whose pod is not there
 // yet, so a missing index, or a node count the adapter cannot report, keeps
 // the stall verdict. A worker index is the pod's
-// batch.kubernetes.io/job-completion-index label; a pod without one counts
-// under its own name.
+// batch.kubernetes.io/job-completion-index label, or its annotation of the
+// same name when the label is absent; a pod with neither counts under its own
+// name.
 func (r *JobReconciler) workersExitedCleanly(ctx context.Context, job *nvcrev1alpha1.Job, current client.Object, adapter workload.Adapter) bool {
 	want, err := adapter.NodesRequired(&job.Spec.Workload)
 	if err != nil || want < 1 {
@@ -1052,7 +1050,10 @@ func (r *JobReconciler) workersExitedCleanly(ctx context.Context, job *nvcrev1al
 		if pods[i].Status.Phase != corev1.PodSucceeded {
 			return false
 		}
-		idx, ok := pods[i].Labels[jobCompletionIndexLabel]
+		idx, ok := pods[i].Labels[batchv1.JobCompletionIndexAnnotation]
+		if !ok {
+			idx, ok = pods[i].Annotations[batchv1.JobCompletionIndexAnnotation]
+		}
 		if !ok {
 			idx = "pod/" + pods[i].Name
 		}

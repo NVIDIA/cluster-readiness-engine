@@ -6,10 +6,12 @@ package controller
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strconv"
 	"testing"
 	"time"
 
+	batchv1 "k8s.io/api/batch/v1"
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/client-go/tools/events"
@@ -60,6 +62,10 @@ func TestJobStallWorkersExited(t *testing.T) {
 				// Index is the pod's completion index. It defaults to the
 				// pod's position in the list.
 				Index *int `yaml:"index"`
+				// IndexSource is where the completion index is carried:
+				// "label" (the default), "annotation", or "none" for a pod
+				// with neither.
+				IndexSource string `yaml:"indexSource"`
 			} `yaml:"pods"`
 			// NoNumNodes leaves the TrainJob's worker count unset, so the
 			// adapter cannot report how many workers to expect.
@@ -130,11 +136,17 @@ func TestJobStallWorkersExited(t *testing.T) {
 			}
 			pod := &corev1.Pod{
 				Name: wp.Name, Namespace: testNS,
-				Labels: map[string]string{
-					podread.JobLabel:        testJobName,
-					jobCompletionIndexLabel: strconv.Itoa(index),
-				},
+				Labels:            map[string]string{podread.JobLabel: testJobName},
 				CreationTimestamp: metav1.NewTime(created),
+			}
+			switch wp.IndexSource {
+			case "", "label":
+				pod.Labels[batchv1.JobCompletionIndexAnnotation] = strconv.Itoa(index)
+			case "annotation":
+				pod.Annotations = map[string]string{batchv1.JobCompletionIndexAnnotation: strconv.Itoa(index)}
+			case "none":
+			default:
+				return fmt.Errorf("unknown indexSource %q", wp.IndexSource)
 			}
 			pod.Spec.NodeName = "node-" + wp.Name
 			pod.Status.Phase = wp.Phase
