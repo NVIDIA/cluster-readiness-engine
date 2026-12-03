@@ -1,0 +1,19 @@
+# A retried group on a Workflow that ends Failed. group-0 fails its first
+# attempt on n0, then passes the retry; group-1 misses its threshold, retries,
+# and misses again, which exhausts retryFailedGroups and fails the Workflow.
+# succeededNodesExcludingFailed runs (failedGroups > 0), and n0 is subtracted
+# because it is in the failed-nodes ConfigMap. That is the ADR-062 amendment's
+# claim: "On a Failed Workflow rule 1 already excludes them."
+#
+# Job names carry the group and iteration because there are two groups. The
+# harness synthesizes every attempt's Job; in production, a failed attempt is
+# retired before its retry launches, so an attempt and its retry never coexist.
+retryFailedGroups: 1
+iterations:
+  - groups:
+      - name: group-0
+        nodes: [n0, n1]
+        attempts: [{outcome: workload, failedNodes: [n0]}, {outcome: succeeded}]
+      - name: group-1
+        nodes: [n2, n3]
+        attempts: [{outcome: threshold}, {outcome: threshold}]

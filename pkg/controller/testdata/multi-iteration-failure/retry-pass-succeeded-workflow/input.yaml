@@ -1,0 +1,16 @@
+# Pins today's behavior for the in-iteration retry case, which is tracked
+# separately from #470: group-0 fails its first attempt on n0 and passes the
+# retry. The Workflow succeeds, and n0 is in both the succeeded and the
+# failed-nodes lists.
+#
+# The jobs list uses wf-job and wf-job-retry-1, which is what getGroupJobName
+# returns for a single-iteration, single-group Workflow. The harness synthesizes
+# both Jobs; in production, attempt 0's Job is retired before the retry launches
+# so the two never coexist. This list is not a statement about which Jobs
+# survive a retry.
+retryFailedGroups: 1
+iterations:
+  - groups:
+      - name: group-0
+        nodes: [n0, n1]
+        attempts: [{outcome: workload, failedNodes: [n0]}, {outcome: succeeded}]
