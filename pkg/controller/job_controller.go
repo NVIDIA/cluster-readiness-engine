@@ -950,11 +950,7 @@ func (r *JobReconciler) updateStatusFromWorkload(ctx context.Context, job *nvcre
 				return true
 			},
 			func(j *nvcrev1alpha1.Job) bool {
-				if failureLog == nil || j.Status.FailureLog != nil {
-					return false
-				}
-				j.Status.FailureLog = failureLog
-				return true
+				return storeFailureLog(j, failureLog)
 			}); err != nil {
 			return ctrl.Result{}, fmt.Errorf("failed to update Job status: %w", err)
 		}
@@ -1550,11 +1546,7 @@ func (r *JobReconciler) setJobFailed(ctx context.Context, job *nvcrev1alpha1.Job
 		nvcrev1alpha1.JobFailed, reason, message,
 		r.isTerminalState,
 		func(j *nvcrev1alpha1.Job) bool {
-			c := false
-			if j.Status.FailureLog == nil {
-				r.captureFailureLog(ctx, j)
-				c = true
-			}
+			c := r.captureFailureLog(ctx, j)
 			if len(j.Status.FailedNodes) == 0 {
 				j.Status.FailedNodes = noderesults.NodesWithFailureDetails(r.groupNodeNames(ctx, j), ReasonWorkloadFailed, message)
 				c = true
@@ -1614,24 +1606,37 @@ func readLogTail(r io.Reader, max int) (string, error) {
 	}
 }
 
+func hasFailureLogTail(job *nvcrev1alpha1.Job) bool {
+	return job.Status.FailureLog != nil && job.Status.FailureLog.Tail != ""
+}
+
+// storeFailureLog keeps the first observation until a log excerpt is available.
+func storeFailureLog(job *nvcrev1alpha1.Job, candidate *nvcrev1alpha1.FailureLog) bool {
+	if candidate == nil || hasFailureLogTail(job) || (job.Status.FailureLog != nil && candidate.Tail == "") {
+		return false
+	}
+	job.Status.FailureLog = candidate
+	return true
+}
+
 // captureFailureLog finds the pod that caused the failure and stores its last
-// N log lines in job.Status.FailureLog. Best-effort: errors are logged, not returned.
-func (r *JobReconciler) captureFailureLog(ctx context.Context, job *nvcrev1alpha1.Job) {
+// N log lines in job.Status.FailureLog. It reports whether the record changed.
+func (r *JobReconciler) captureFailureLog(ctx context.Context, job *nvcrev1alpha1.Job) bool {
 	log := logf.FromContext(ctx)
-	if r.Clientset == nil {
-		return
+	if r.Clientset == nil || hasFailureLogTail(job) {
+		return false
 	}
 
 	// The Job's workload pods, from the cache through the job index.
 	pods, err := newPodReader(r.Client, r.APIReader).JobPods(ctx, job.Namespace, job.Name)
 	if err != nil {
 		log.V(1).Info("Failed to list pods for failure log capture", "error", err)
-		return
+		return false
 	}
 	launchers, err := launcherPods(ctx, r.Client, r.APIReader, job)
 	if err != nil {
 		log.V(1).Info("Failed to list launcher pods for failure log capture", "error", err)
-		return
+		return false
 	}
 	// Launchers first: FinishedAt has one-second precision, the workers' sshd
 	// usually exits in the same second as the launcher, and failedContainerOf
@@ -1639,22 +1644,32 @@ func (r *JobReconciler) captureFailureLog(ctx context.Context, job *nvcrev1alpha
 	pods = append(launchers, pods...)
 
 	failedPod, failedContainer := failedContainerOf(pods)
+	if failedPod != nil && storeFailureLog(job, r.readFailureLog(ctx, failedPod, failedContainer, false)) {
+		return true
+	}
+	if prior := job.Status.FailureLog; prior != nil {
+		// The observed worker may still expose its exit only in lastState.
+		// Keep its metadata if neither the current nor previous log is readable.
+		for i := range pods {
+			if pods[i].Name == prior.PodName {
+				return storeFailureLog(job, r.previousWorkerFailureLog(ctx, pods[i:i+1], metav1.Time{}))
+			}
+		}
+		return false
+	}
 	// Record why there is no log rather than leaving the field unset. A Job whose
 	// pod was reaped before the failure was recorded (backoff limit exceeded, for
 	// example) would otherwise carry no diagnostics at all, and the operator would
 	// see a failed Job with nothing to read.
-	if failedPod == nil {
-		reason := "NoTerminatedContainer"
-		tail := "pods for this Job were found, but none had a container terminated with a non-zero exit code"
-		if len(pods) == 0 {
-			reason = "PodNotFound"
-			tail = "no pods for this Job were found when the failure was recorded; the pod was most likely deleted before its logs could be read"
-		}
-		job.Status.FailureLog = &nvcrev1alpha1.FailureLog{Reason: reason, Tail: tail}
-		log.Info("No failed pod available for failure log capture", "reason", reason)
-		return
+	reason := "NoTerminatedContainer"
+	tail := "pods for this Job were found, but none had a container terminated with a non-zero exit code"
+	if len(pods) == 0 {
+		reason = "PodNotFound"
+		tail = "no pods for this Job were found when the failure was recorded; the pod was most likely deleted before its logs could be read"
 	}
-	job.Status.FailureLog = r.readFailureLog(ctx, failedPod, failedContainer, false)
+	job.Status.FailureLog = &nvcrev1alpha1.FailureLog{Reason: reason, Tail: tail}
+	log.Info("No failed pod available for failure log capture", "reason", reason)
+	return true
 }
 
 // JobSet labels every pod with the names of its JobSet and replicatedJob. The
@@ -1688,8 +1703,8 @@ const (
 // launcher Job's podFailurePolicy (launcherPodFailurePolicy in pkg/platform)
 // ignores such a failure and replaces the pod without counting it, so an
 // evicted or preempted launcher did not decide the run, and recording it would
-// keep it as the failure cause if the replacement later failed: neither
-// launcherFailureLog nor setJobFailed overwrites a record already present.
+// keep it as the failure cause if the replacement later failed: a record
+// with a captured tail is kept through terminal failure.
 func launcherPods(ctx context.Context, cached, live client.Reader, job *nvcrev1alpha1.Job) ([]corev1.Pod, error) {
 	ref := job.Status.WorkloadRef
 	if ref == nil {
@@ -1746,7 +1761,7 @@ func isDisruptionTarget(pod *corev1.Pod) bool {
 }
 
 // launcherFailureLog returns the failure record of the workload's MPI launcher
-// if a launcher pod has failed and the Job carries no record yet, else nil.
+// if a launcher pod has failed and its log excerpt is still missing.
 //
 // It runs while the workload still reports running, because the record cannot
 // wait for the workload to fail. When the launcher Job fails, JobSet deletes
@@ -1756,7 +1771,7 @@ func isDisruptionTarget(pod *corev1.Pod) bool {
 // #498). The launcher pod watch in SetupWithManager brings the reconcile here
 // as soon as the pod fails.
 func (r *JobReconciler) launcherFailureLog(ctx context.Context, job *nvcrev1alpha1.Job) *nvcrev1alpha1.FailureLog {
-	if r.Clientset == nil || job.Status.FailureLog != nil {
+	if r.Clientset == nil || hasFailureLogTail(job) {
 		return nil
 	}
 	pods, err := launcherPods(ctx, r.Client, r.APIReader, job)
@@ -1771,12 +1786,12 @@ func (r *JobReconciler) launcherFailureLog(ctx context.Context, job *nvcrev1alph
 	return r.readFailureLog(ctx, pod, container, false)
 }
 
-// runningFailureLog records the first observable failure before the batch
-// Job can remove the pod. For a workload with an MPI launcher, keep the
-// launcher as the source of early evidence. For an OnFailure worker, the
-// next restart replaces LastTerminationState and its previous log.
+// runningFailureLog collects evidence before the batch Job can remove the
+// pod. For a workload with an MPI launcher, keep the launcher as the source
+// of early evidence. For an OnFailure worker, the next restart replaces
+// LastTerminationState and its previous log.
 func (r *JobReconciler) runningFailureLog(ctx context.Context, job *nvcrev1alpha1.Job, workloadCreated metav1.Time) *nvcrev1alpha1.FailureLog {
-	if r.Clientset == nil || job.Status.FailureLog != nil {
+	if r.Clientset == nil || hasFailureLogTail(job) {
 		return nil
 	}
 	launcherLog := r.launcherFailureLog(ctx, job)
@@ -1788,6 +1803,10 @@ func (r *JobReconciler) runningFailureLog(ctx context.Context, job *nvcrev1alpha
 		logf.FromContext(ctx).V(1).Info("Failed to list retrying pods for failure capture", "error", err)
 		return nil
 	}
+	return r.previousWorkerFailureLog(ctx, pods, workloadCreated)
+}
+
+func (r *JobReconciler) previousWorkerFailureLog(ctx context.Context, pods []corev1.Pod, workloadCreated metav1.Time) *nvcrev1alpha1.FailureLog {
 	var firstPod *corev1.Pod
 	var firstContainer *corev1.ContainerStatus
 	for i := range pods {

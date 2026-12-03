@@ -2,6 +2,7 @@
 # the one reported, and its log is not read again on every reconcile.
 workloadRef: j-workload
 recorded: true
+recordedTail: already captured
 pods:
   - name: j-workload-launcher-0-0
     launcher: true

@@ -13,6 +13,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -97,6 +98,7 @@ type failureLogInput struct {
 	WorkloadCreated int64  `yaml:"workloadCreated"`
 	WorkloadGone    bool   `yaml:"workloadGone"`
 	Recorded        bool   `yaml:"recorded"`
+	RecordedTail    string `yaml:"recordedTail"`
 	Pods            []struct {
 		Name       string `yaml:"name"`
 		Created    int64  `yaml:"created"`
@@ -217,7 +219,7 @@ func newFailureLogReconciler(t *testing.T, raw string) (*JobReconciler, *nvcrev1
 		}
 	}
 	if in.Recorded {
-		job.Status.FailureLog = &nvcrev1alpha1.FailureLog{PodName: "recorded-earlier"}
+		job.Status.FailureLog = &nvcrev1alpha1.FailureLog{PodName: "recorded-earlier", Tail: in.RecordedTail}
 	}
 	c := fake.NewClientBuilder().WithScheme(scheme).WithObjects(objs...).
 		WithStatusSubresource(job, &trainerv1alpha1.TrainJob{}).
@@ -297,7 +299,7 @@ func TestFailureLogCapture(t *testing.T) {
 // launcherFailureLog records a failed MPI launcher while the workload still
 // reports running, because JobSet deletes the launcher pod about half a second
 // after it fails, before the failure reaches the Job (issue #498). It returns
-// null when there is nothing to record or the Job already carries a record.
+// null when there is nothing to record or the Job already carries an excerpt.
 func TestLauncherFailureLog(t *testing.T) {
 	p := testutil.TestCaseParser{
 		Subdir:         "launcher-failure-log",
@@ -322,10 +324,22 @@ func TestLauncherFailureLog(t *testing.T) {
 
 // The default exec runtime leaves a failed attempt in lastState while the
 // TrainJob is running. The batch Job may delete that pod before reporting
-// failure. Capture it before deletion and clear it if a retry succeeded.
+// failure. Retry transient log errors while running and at terminal failure,
+// retain the evidence through pod deletion, and clear it on workload success.
 func TestRetryingWorkloadFailureLog(t *testing.T) {
-	for _, trainCondition := range []string{trainerv1alpha1.TrainJobFailed, trainerv1alpha1.TrainJobComplete} {
-		t.Run(trainCondition, func(t *testing.T) {
+	for _, tc := range []struct {
+		name                string
+		trainCondition      string
+		recoverWhileRunning bool
+		deletePod           bool
+	}{
+		{"recovered before pod deletion", trainerv1alpha1.TrainJobFailed, true, true},
+		{"captured tail survives terminal failure", trainerv1alpha1.TrainJobFailed, true, false},
+		{"workload succeeds", trainerv1alpha1.TrainJobComplete, true, true},
+		{"recovered at terminal failure", trainerv1alpha1.TrainJobFailed, false, false},
+		{"pod deleted before log recovery", trainerv1alpha1.TrainJobFailed, false, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
 			r, job, err := newFailureLogReconciler(t, `
 workloadRef: train
 workloadCreated: 1
@@ -348,16 +362,24 @@ pods:
 			pod.Status.ContainerStatuses[0].State = corev1.ContainerState{
 				Waiting: &corev1.ContainerStateWaiting{Reason: "CrashLoopBackOff"},
 			}
+			const failureReason = "Error"
 			pod.Status.ContainerStatuses[0].RestartCount = 1
 			pod.Status.ContainerStatuses[0].LastTerminationState.Terminated = &corev1.ContainerStateTerminated{
-				ExitCode: 42, FinishedAt: metav1.Now(),
+				ExitCode: 42, Reason: failureReason, FinishedAt: metav1.Now(),
 			}
 			require.NoError(t, r.Status().Update(ctx, &pod))
 
 			const logLine = "fixture-exit-42\n"
+			var logAvailable atomic.Bool
+			var logRequests atomic.Int32
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+				logRequests.Add(1)
 				if previous, _ := strconv.ParseBool(req.URL.Query().Get("previous")); !previous {
 					http.Error(w, "request must select the previous attempt", http.StatusBadRequest)
+					return
+				}
+				if !logAvailable.Load() {
+					http.Error(w, "log unavailable", http.StatusInternalServerError)
 					return
 				}
 				_, _ = io.WriteString(w, logLine)
@@ -372,25 +394,51 @@ pods:
 			require.False(t, r.isTerminalState(job), "a failed attempt is not a failed workload")
 			require.NotNil(t, job.Status.FailureLog)
 			require.EqualValues(t, 42, job.Status.FailureLog.ExitCode)
-			require.Equal(t, logLine, job.Status.FailureLog.Tail)
+			require.Empty(t, job.Status.FailureLog.Tail)
+			require.EqualValues(t, 1, logRequests.Load())
+			logAvailable.Store(true)
+			if tc.recoverWhileRunning {
+				_, err = r.updateStatusFromWorkload(ctx, job)
+				require.NoError(t, err)
+				require.NoError(t, r.Get(ctx, client.ObjectKeyFromObject(job), job))
+				require.NotNil(t, job.Status.FailureLog)
+				require.Equal(t, logLine, job.Status.FailureLog.Tail)
+				require.EqualValues(t, 2, logRequests.Load())
 
-			require.NoError(t, r.Delete(ctx, &pod))
+				// Once a tail is stored, leave it intact on later reconciles.
+				logAvailable.Store(false)
+				_, err = r.updateStatusFromWorkload(ctx, job)
+				require.NoError(t, err)
+				require.EqualValues(t, 2, logRequests.Load())
+			}
+
+			if tc.deletePod {
+				require.NoError(t, r.Delete(ctx, &pod))
+			}
 			var trainJob trainerv1alpha1.TrainJob
 			require.NoError(t, r.Get(ctx, client.ObjectKey{Namespace: job.Namespace, Name: "train"}, &trainJob))
-			trainJob.Status.Conditions = []metav1.Condition{{Type: trainCondition, Status: metav1.ConditionTrue}}
+			trainJob.Status.Conditions = []metav1.Condition{{Type: tc.trainCondition, Status: metav1.ConditionTrue}}
 			require.NoError(t, r.Status().Update(ctx, &trainJob))
 			_, err = r.updateStatusFromWorkload(ctx, job)
 			require.NoError(t, err)
 			require.NoError(t, r.Get(ctx, client.ObjectKeyFromObject(job), job))
 			require.True(t, r.isTerminalState(job))
 
-			if trainCondition == trainerv1alpha1.TrainJobComplete {
+			if tc.trainCondition == trainerv1alpha1.TrainJobComplete {
 				require.Nil(t, job.Status.FailureLog)
 				return
 			}
 			require.NotNil(t, job.Status.FailureLog)
 			require.EqualValues(t, 42, job.Status.FailureLog.ExitCode)
-			require.Equal(t, logLine, job.Status.FailureLog.Tail)
+			require.Equal(t, pod.Name, job.Status.FailureLog.PodName)
+			require.Equal(t, failureReason, job.Status.FailureLog.Reason)
+			if tc.deletePod && !tc.recoverWhileRunning {
+				require.Empty(t, job.Status.FailureLog.Tail)
+				require.EqualValues(t, 1, logRequests.Load())
+			} else {
+				require.Equal(t, logLine, job.Status.FailureLog.Tail)
+				require.EqualValues(t, 2, logRequests.Load())
+			}
 		})
 	}
 }
