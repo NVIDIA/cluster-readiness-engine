@@ -185,7 +185,7 @@ func TestStatusAgreesWithReport(t *testing.T) {
 }
 
 // TestEmptyCollectionsSerializeAsArrays asserts the serialized bytes, not the
-// decoded value. A missing key, an explicit null, and [] all decode to a nil
+// decoded value. A missing key and an explicit null both decode to a nil
 // slice, so TestStatusAgreesWithReport cannot see the difference — but an
 // agent can, and only [] unambiguously means zero. The tool description points
 // callers at failedNodes for a node count, so a key that vanishes on a passing

@@ -1,0 +1,14 @@
+[
+  {
+    "tool": "get_certification_status",
+    "arguments": {"name": "cert-pending"}
+  },
+  {
+    "tool": "get_certification_report",
+    "arguments": {"name": "cert-pending"}
+  },
+  {
+    "tool": "list_failed_nodes",
+    "arguments": {"name": "cert-pending"}
+  }
+]

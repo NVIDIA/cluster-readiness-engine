@@ -1,0 +1,16 @@
+# A Certification the controller has not written any status to yet, which is
+# what every run looks like between creation and its first reconcile. Every
+# tool must still return [] for its collections, never null or a missing key,
+# so "nothing yet" reads the same everywhere.
+apiVersion: nvcre.nvidia.com/v1alpha1
+kind: Certification
+metadata:
+  name: cert-pending
+  namespace: default
+spec:
+  target:
+    nodeSelector:
+      nvidia.com/gpu.present: "true"
+  categories:
+    - domain: communication
+      variant: nccl-all-reduce
