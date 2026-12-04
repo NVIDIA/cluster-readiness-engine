@@ -11,7 +11,9 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"slices"
+	"strconv"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -96,6 +98,7 @@ type failureLogInput struct {
 	WorkloadCreated int64  `yaml:"workloadCreated"`
 	WorkloadGone    bool   `yaml:"workloadGone"`
 	Recorded        bool   `yaml:"recorded"`
+	RecordedTail    string `yaml:"recordedTail"`
 	Pods            []struct {
 		Name       string `yaml:"name"`
 		Created    int64  `yaml:"created"`
@@ -121,7 +124,7 @@ type failureLogInput struct {
 
 // newFailureLogReconciler builds a reconciler over the input's pods, with a
 // Clientset whose log endpoint serves each pod's log.
-func newFailureLogReconciler(t *testing.T, raw string) (*JobReconciler, *nvcrev1alpha1.Job, error) {
+func newFailureLogReconciler(t testing.TB, raw string) (*JobReconciler, *nvcrev1alpha1.Job, error) {
 	t.Helper()
 	var in failureLogInput
 	if err := yaml.Unmarshal([]byte(raw), &in); err != nil {
@@ -216,9 +219,10 @@ func newFailureLogReconciler(t *testing.T, raw string) (*JobReconciler, *nvcrev1
 		}
 	}
 	if in.Recorded {
-		job.Status.FailureLog = &nvcrev1alpha1.FailureLog{PodName: "recorded-earlier"}
+		job.Status.FailureLog = &nvcrev1alpha1.FailureLog{PodName: "recorded-earlier", Tail: in.RecordedTail}
 	}
 	c := fake.NewClientBuilder().WithScheme(scheme).WithObjects(objs...).
+		WithStatusSubresource(job, &trainerv1alpha1.TrainJob{}).
 		WithIndex(&corev1.Pod{}, nodemonitor.PodNVCREJobIndexField, func(obj client.Object) []string {
 			pod, ok := obj.(*corev1.Pod)
 			if !ok {
@@ -243,7 +247,7 @@ func newFailureLogReconciler(t *testing.T, raw string) (*JobReconciler, *nvcrev1
 // pod log endpoint serves logs[pod name], in any namespace, or
 // logs[pod name/container] when a container is asked for and has an entry.
 // The log endpoint of a pod named in unavailable answers 500.
-func newPodLogClientset(t *testing.T, logs map[string]string, unavailable ...string) (*kubernetes.Clientset, error) {
+func newPodLogClientset(t testing.TB, logs map[string]string, unavailable ...string) (*kubernetes.Clientset, error) {
 	t.Helper()
 	// GET /api/v1/namespaces/<ns>/pods/<name>/log
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
@@ -295,7 +299,7 @@ func TestFailureLogCapture(t *testing.T) {
 // launcherFailureLog records a failed MPI launcher while the workload still
 // reports running, because JobSet deletes the launcher pod about half a second
 // after it fails, before the failure reaches the Job (issue #498). It returns
-// null when there is nothing to record or the Job already carries a record.
+// null when there is nothing to record or the Job already carries an excerpt.
 func TestLauncherFailureLog(t *testing.T) {
 	p := testutil.TestCaseParser{
 		Subdir:         "launcher-failure-log",
@@ -314,6 +318,105 @@ func TestLauncherFailureLog(t *testing.T) {
 			return err
 		}
 		tc.Actual = string(b) + "\n"
+		return nil
+	})
+}
+
+// The default exec runtime leaves a failed attempt in lastState while the
+// TrainJob is running. The batch Job may delete that pod before reporting
+// failure. Retry transient log errors while running and at terminal failure,
+// retain the evidence through pod deletion, and clear it on workload success.
+func TestRetryingWorkloadFailureLog(t *testing.T) {
+	p := testutil.TestCaseParser{Subdir: "retrying-workload-failure-log"}
+	p.TestDir(t, func(tc *testutil.TestCase) error {
+		var input struct {
+			Worker   string `json:"worker"`
+			ExitCode int32  `json:"retryExitCode"`
+			Reason   string `json:"retryReason"`
+			Log      string `json:"previousLog"`
+			Steps    []struct {
+				Name           string `json:"name"`
+				LogAvailable   bool   `json:"logAvailable"`
+				DeletePod      bool   `json:"deletePod"`
+				TrainCondition string `json:"trainCondition"`
+				LogRequests    int32  `json:"logRequests"`
+			} `json:"steps"`
+		}
+		require.NoError(tc.T, yaml.Unmarshal([]byte(tc.Inputs["input.yaml"]), &input))
+		r, job, err := newFailureLogReconciler(tc.T, tc.Inputs["input.yaml"])
+		require.NoError(tc.T, err)
+		ctx := context.Background()
+		initialStatus := *job.Status.DeepCopy()
+		require.NoError(tc.T, r.Create(ctx, job))
+		job.Status = initialStatus
+		require.NoError(tc.T, r.Status().Update(ctx, job))
+
+		var pod corev1.Pod
+		require.NoError(tc.T, r.Get(ctx, client.ObjectKey{Namespace: job.Namespace, Name: input.Worker}, &pod))
+		pod.Spec.RestartPolicy = corev1.RestartPolicyOnFailure
+		require.NoError(tc.T, r.Update(ctx, &pod))
+		container := &pod.Status.ContainerStatuses[0]
+		container.State = corev1.ContainerState{
+			Waiting: &corev1.ContainerStateWaiting{Reason: "CrashLoopBackOff"},
+		}
+		container.RestartCount = 1
+		container.LastTerminationState.Terminated = &corev1.ContainerStateTerminated{
+			ExitCode: input.ExitCode, Reason: input.Reason, FinishedAt: metav1.Now(),
+		}
+		require.NoError(tc.T, r.Status().Update(ctx, &pod))
+
+		var logAvailable atomic.Bool
+		var logRequests atomic.Int32
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+			logRequests.Add(1)
+			if previous, _ := strconv.ParseBool(req.URL.Query().Get("previous")); !previous {
+				http.Error(w, "request must select the previous attempt", http.StatusBadRequest)
+				return
+			}
+			if !logAvailable.Load() {
+				http.Error(w, "log unavailable", http.StatusInternalServerError)
+				return
+			}
+			_, _ = io.WriteString(w, input.Log)
+		}))
+		tc.T.Cleanup(server.Close)
+		r.Clientset, err = kubernetes.NewForConfig(&rest.Config{Host: server.URL})
+		require.NoError(tc.T, err)
+
+		type statusSnapshot struct {
+			Step       string                    `json:"step"`
+			Terminal   bool                      `json:"terminal"`
+			FailureLog *nvcrev1alpha1.FailureLog `json:"failureLog"`
+		}
+		snapshots := make([]statusSnapshot, 0, len(input.Steps))
+		for _, step := range input.Steps {
+			logAvailable.Store(step.LogAvailable)
+			if step.DeletePod {
+				require.NoError(tc.T, r.Delete(ctx, &pod))
+			}
+			if step.TrainCondition != "" {
+				var trainJob trainerv1alpha1.TrainJob
+				key := client.ObjectKey{Namespace: job.Namespace, Name: initialStatus.WorkloadRef.Name}
+				require.NoError(tc.T, r.Get(ctx, key, &trainJob))
+				trainJob.Status.Conditions = []metav1.Condition{{Type: step.TrainCondition, Status: metav1.ConditionTrue}}
+				require.NoError(tc.T, r.Status().Update(ctx, &trainJob))
+			}
+
+			_, err := r.updateStatusFromWorkload(ctx, job)
+			require.NoError(tc.T, err)
+			require.NoError(tc.T, r.Get(ctx, client.ObjectKeyFromObject(job), job))
+			require.Equal(tc.T, step.LogRequests, logRequests.Load(), "log requests after %s", step.Name)
+			snapshots = append(snapshots, statusSnapshot{
+				Step: step.Name, Terminal: r.isTerminalState(job),
+				FailureLog: job.Status.FailureLog.DeepCopy(),
+			})
+		}
+
+		data, err := json.MarshalIndent(snapshots, "", "  ")
+		if err != nil {
+			return err
+		}
+		tc.Actual = string(data) + "\n"
 		return nil
 	})
 }

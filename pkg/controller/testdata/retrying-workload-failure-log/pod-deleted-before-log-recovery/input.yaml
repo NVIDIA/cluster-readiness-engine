@@ -1,0 +1,19 @@
+workloadRef: train
+workloadCreated: 1
+pods:
+  - name: retrying-worker
+    created: 2
+    running: true
+worker: retrying-worker
+retryExitCode: 42
+retryReason: Error
+previousLog: |
+  fixture-exit-42
+steps:
+  - name: first-read-unavailable
+    logRequests: 1
+  - name: failed-after-pod-deletion
+    logAvailable: true
+    deletePod: true
+    trainCondition: Failed
+    logRequests: 1

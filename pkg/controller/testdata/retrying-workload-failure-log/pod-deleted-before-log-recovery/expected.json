@@ -1,0 +1,22 @@
+[
+  {
+    "step": "first-read-unavailable",
+    "terminal": false,
+    "failureLog": {
+      "podName": "retrying-worker",
+      "nodeName": "node-retrying-worker",
+      "exitCode": 42,
+      "reason": "Error"
+    }
+  },
+  {
+    "step": "failed-after-pod-deletion",
+    "terminal": true,
+    "failureLog": {
+      "podName": "retrying-worker",
+      "nodeName": "node-retrying-worker",
+      "exitCode": 42,
+      "reason": "Error"
+    }
+  }
+]
