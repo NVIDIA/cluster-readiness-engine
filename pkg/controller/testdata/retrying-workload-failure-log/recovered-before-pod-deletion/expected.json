@@ -1,0 +1,45 @@
+[
+  {
+    "step": "first-read-unavailable",
+    "terminal": false,
+    "failureLog": {
+      "podName": "retrying-worker",
+      "nodeName": "node-retrying-worker",
+      "exitCode": 42,
+      "reason": "Error"
+    }
+  },
+  {
+    "step": "recover-while-running",
+    "terminal": false,
+    "failureLog": {
+      "podName": "retrying-worker",
+      "nodeName": "node-retrying-worker",
+      "exitCode": 42,
+      "reason": "Error",
+      "tail": "fixture-exit-42\n"
+    }
+  },
+  {
+    "step": "retain-tail-on-reconcile",
+    "terminal": false,
+    "failureLog": {
+      "podName": "retrying-worker",
+      "nodeName": "node-retrying-worker",
+      "exitCode": 42,
+      "reason": "Error",
+      "tail": "fixture-exit-42\n"
+    }
+  },
+  {
+    "step": "failed-after-pod-deletion",
+    "terminal": true,
+    "failureLog": {
+      "podName": "retrying-worker",
+      "nodeName": "node-retrying-worker",
+      "exitCode": 42,
+      "reason": "Error",
+      "tail": "fixture-exit-42\n"
+    }
+  }
+]
