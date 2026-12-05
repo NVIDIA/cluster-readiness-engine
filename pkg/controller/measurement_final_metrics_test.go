@@ -77,6 +77,7 @@ func TestMeasurementFinalMetrics(t *testing.T) {
 		scheme := newWorkflowScheme(tc.T.(*testing.T))
 		ctx := context.Background()
 		m := &nvcrev1alpha1.BandwidthMeasurement{
+			//nolint:modernize // Go requires the explicit type for an embedded field here.
 			ObjectMeta: metav1.ObjectMeta{
 				Name: name, Namespace: ns,
 				Labels:     map[string]string{labelWorkflowTracking: workflow},
@@ -120,6 +121,9 @@ func TestMeasurementFinalMetrics(t *testing.T) {
 		terminal, err := gatherFinalMetricSamples(ns, name)
 		if err != nil {
 			return err
+		}
+		if syncFinalBandwidthMetrics(m) {
+			return fmt.Errorf("unchanged terminal status should not delete and republish its metrics")
 		}
 
 		clear() // A restarted manager has an empty metric registry.
@@ -208,6 +212,7 @@ func testFinalBandwidthMetricsStatusWriteFailure(t *testing.T) {
 		},
 	})
 	m := &nvcrev1alpha1.BandwidthMeasurement{
+		//nolint:modernize // Go requires the explicit type for an embedded field here.
 		ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: ns, Labels: map[string]string{labelWorkflowTracking: workflow}},
 		Spec: nvcrev1alpha1.BandwidthMeasurementSpec{
 			JobRef: corev1.TypedLocalObjectReference{Name: job}, TestType: finalMetricNCCLTest,
@@ -239,6 +244,7 @@ func TestFinalBandwidthMetricsPublishConflictWinner(t *testing.T) {
 		},
 	})
 	winner := &nvcrev1alpha1.BandwidthMeasurement{
+		//nolint:modernize // Go requires the explicit type for an embedded field here.
 		ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: ns, Labels: map[string]string{labelWorkflowTracking: workflow}},
 		Spec: nvcrev1alpha1.BandwidthMeasurementSpec{
 			JobRef: corev1.TypedLocalObjectReference{Name: job}, TestType: finalMetricNCCLTest,
