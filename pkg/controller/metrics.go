@@ -485,7 +485,8 @@ func recordNCCLBandwidthMetrics(namespace, measurement, job, workflow, ncclTest,
 	}
 }
 
-// cleanupNCCLBandwidthMetrics deletes all NCCL bandwidth gauge label sets for the given measurement.
+// cleanupNCCLBandwidthMetrics deletes the NCCL bandwidth gauge label sets for
+// the supplied message sizes and label tuple.
 func cleanupNCCLBandwidthMetrics(namespace, measurement, job, workflow, ncclTest string, messageSizes []string) {
 	for _, size := range messageSizes {
 		labels := []string{namespace, measurement, job, workflow, ncclTest, size}
