@@ -467,7 +467,10 @@ type GroupIterationResult struct {
 	// phase is the terminal phase (Succeeded or Failed).
 	Phase GroupPhase `json:"phase"`
 	// jobName is the Job that ran for this group in this iteration.
-	// Empty if the Job was deleted before the snapshot.
+	// Empty if the Job was deleted before the snapshot. The Job of a Failed
+	// group is kept until the Workflow is deleted, so its conditions,
+	// failedNodes and failureLog stay readable; the Job of a Succeeded group
+	// is deleted when the next iteration starts.
 	// +optional
 	JobName string `json:"jobName,omitempty"`
 	// startTime when the group's job started.
@@ -1096,8 +1099,15 @@ type WorkflowStatus struct {
 	Namespace string `json:"namespace,omitempty"`
 
 	// succeededNodesRef references the ConfigMap holding this Workflow's
-	// succeeded-nodes list (comma-separated node names). It is written on terminal
-	// success and on terminal failure (capturing the nodes that passed).
+	// succeeded-nodes list (comma-separated node names). It is written on
+	// terminal success, and on terminal failure when the passed set is not
+	// empty. When the set is empty, the ConfigMap is not created and this
+	// field stays unset. On terminal failure the list is the nodes of groups
+	// that succeeded in the final iteration, minus every node recorded as
+	// failed, so a node that a failing Job attributed a failure to is not
+	// listed as succeeded. A group can fail without attributing nodes (a
+	// Job that exceeds timeoutPerJob while unschedulable, or a lost Job),
+	// and those nodes are not subtracted.
 	// +optional
 	SucceededNodesRef *corev1.TypedLocalObjectReference `json:"succeededNodesRef,omitempty"`
 

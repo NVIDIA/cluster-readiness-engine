@@ -1,0 +1,21 @@
+{
+  "terminal": "Failed",
+  "reason": "JobValidationFailed",
+  "message": "1 groups failed across 1 iterations",
+  "validationFailedCondition": true,
+  "iterationHistory": [],
+  "succeededNodes": [
+    "n1"
+  ],
+  "failedNodes": [
+    "n0 WorkloadFailed",
+    "n2 ThresholdViolation",
+    "n3 ThresholdViolation"
+  ],
+  "jobs": [
+    "wf-group-0-iter-1",
+    "wf-group-0-iter-1-retry-1",
+    "wf-group-1-iter-1",
+    "wf-group-1-iter-1-retry-1"
+  ]
+}

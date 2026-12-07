@@ -172,6 +172,8 @@ kubectl get certification <name> -o jsonpath='{.status.categoryStatuses[0].faile
 kubectl get configmap <ref-name> -o yaml
 ```
 
+The `succeededNodesRef` of a category, on a failed category, lists the nodes that passed the final iteration, minus every node recorded as failed. A node that failed with attribution in one iteration and passed in another is in the failed-nodes list only. A group can fail without attributing nodes (a Job that exceeds `timeoutPerJob` while unschedulable, or a lost Job), and those nodes are not subtracted.
+
 ## Lifecycle
 
 1. Controller creates one `Workflow` per entry in `spec.categories`. The spec cannot be changed after creation — delete and recreate to modify it.

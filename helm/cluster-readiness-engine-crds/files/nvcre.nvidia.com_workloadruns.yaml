@@ -4931,7 +4931,10 @@ spec:
               succeededNodesRef:
                 description: |-
                   succeededNodesRef references the ConfigMap holding the underlying Workflow's
-                  succeeded-nodes list (comma-separated node names).
+                  succeeded-nodes list (comma-separated node names). On a failed run the
+                  list is the nodes that passed the final iteration, minus every node
+                  recorded as failed. A group can fail without attributing nodes, and
+                  those nodes are not subtracted.
                 properties:
                   apiGroup:
                     description: |-

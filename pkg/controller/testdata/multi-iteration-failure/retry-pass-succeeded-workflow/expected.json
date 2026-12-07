@@ -1,0 +1,18 @@
+{
+  "terminal": "Succeeded",
+  "reason": "JobCompleted",
+  "message": "All 1 iterations completed successfully",
+  "validationFailedCondition": false,
+  "iterationHistory": [],
+  "succeededNodes": [
+    "n0",
+    "n1"
+  ],
+  "failedNodes": [
+    "n0 WorkloadFailed"
+  ],
+  "jobs": [
+    "wf-job",
+    "wf-job-retry-1"
+  ]
+}

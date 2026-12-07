@@ -105,6 +105,9 @@ type CertificationCategoryStatus struct {
 
 	// succeededNodesRef references the ConfigMap holding this category's
 	// succeeded-nodes list (comma-separated node names). Copied from the Workflow.
+	// On a failed category the list is the nodes that passed the final
+	// iteration, minus every node recorded as failed. A group can fail
+	// without attributing nodes, and those nodes are not subtracted.
 	// +optional
 	SucceededNodesRef *corev1.TypedLocalObjectReference `json:"succeededNodesRef,omitempty"`
 
