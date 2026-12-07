@@ -15,6 +15,8 @@ followed them.
 
 ## [Unreleased]
 
+## [0.15.0] - 2026-12-07
+
 ### Fixed
 
 - `nvcrectl mcp serve` bounds each API request with a new `--request-timeout`
@@ -25,6 +27,13 @@ followed them.
   exit. A timeout on the Certification read now ends the call with a tool
   error. A later read that times out is skipped like any other best-effort
   read, so the report comes back without that data.
+
+### Changed
+
+- `nvcrectl` builds against the `modelcontextprotocol/go-sdk` v1.9.0 library, up
+  from v1.8.0 (#655). The release tightens JSON-RPC error codes, decodes JSON
+  numbers exactly rather than through `float64`, and bounds peer-controlled
+  inputs. It negotiates the same `2026-07-28` protocol revision as before.
 
 ## [0.14.0] - 2026-11-30
 
