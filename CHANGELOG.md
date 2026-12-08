@@ -24,6 +24,26 @@ followed them.
   PRO 6000 arm. `ATTENTION_BACKEND` for this entry on AWS B300 changes from `flash`
   to `auto`, as on AWS H100 (#628).
 
+## [0.15.0] - 2026-12-07
+
+### Fixed
+
+- `nvcrectl mcp serve` bounds each API request with a new `--request-timeout`
+  flag (default `30s`) (#633). With no timeout, a tool call against an API
+  server that accepted the connection but never answered blocked forever:
+  controller-runtime's first-use discovery does not take the call's context,
+  so neither a cancel nor stdin closing ended it, and the process could not
+  exit. A timeout on the Certification read now ends the call with a tool
+  error. A later read that times out is skipped like any other best-effort
+  read, so the report comes back without that data.
+
+### Changed
+
+- `nvcrectl` builds against the `modelcontextprotocol/go-sdk` v1.9.0 library, up
+  from v1.8.0 (#655). The release tightens JSON-RPC error codes, decodes JSON
+  numbers exactly rather than through `float64`, and bounds peer-controlled
+  inputs. It negotiates the same `2026-07-28` protocol revision as before.
+
 ## [0.14.0] - 2026-11-30
 
 ### Fixed
