@@ -1,0 +1,45 @@
+[
+  {
+    "step": "first-read-unavailable",
+    "terminal": false,
+    "failureLog": {
+      "podName": "retrying-worker",
+      "nodeName": "node-retrying-worker",
+      "exitCode": 42,
+      "reason": "Error"
+    }
+  },
+  {
+    "step": "read-empty-log",
+    "terminal": false,
+    "failureLog": {
+      "podName": "retrying-worker",
+      "nodeName": "node-retrying-worker",
+      "exitCode": 42,
+      "reason": "Error",
+      "tail": "the failed container produced no log output"
+    }
+  },
+  {
+    "step": "skip-another-read",
+    "terminal": false,
+    "failureLog": {
+      "podName": "retrying-worker",
+      "nodeName": "node-retrying-worker",
+      "exitCode": 42,
+      "reason": "Error",
+      "tail": "the failed container produced no log output"
+    }
+  },
+  {
+    "step": "failed-after-pod-deletion",
+    "terminal": true,
+    "failureLog": {
+      "podName": "retrying-worker",
+      "nodeName": "node-retrying-worker",
+      "exitCode": 42,
+      "reason": "Error",
+      "tail": "the failed container produced no log output"
+    }
+  }
+]

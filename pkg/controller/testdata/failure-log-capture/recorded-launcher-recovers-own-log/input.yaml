@@ -1,0 +1,18 @@
+workloadRef: j-workload
+recorded:
+  podName: j-workload-launcher-0-0
+  nodeName: node-j-workload-launcher-0-0
+  exitCode: 1
+  reason: Error
+pods:
+  - name: j-workload-node-0-0
+    exitCode: 137
+    reason: OOMKilled
+    finishedAt: 11
+    log: "worker killed during teardown\n"
+  - name: j-workload-launcher-0-0
+    launcher: true
+    exitCode: 1
+    reason: Error
+    finishedAt: 10
+    log: "mpirun exited with status 1\n"

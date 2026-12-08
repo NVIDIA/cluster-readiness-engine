@@ -1,8 +1,9 @@
 # A record already on the Job is kept: the first launcher failure observed is
 # the one reported, and its log is not read again on every reconcile.
 workloadRef: j-workload
-recorded: true
-recordedTail: already captured
+recorded:
+  podName: j-workload-launcher-0-0
+  tail: already captured
 pods:
   - name: j-workload-launcher-0-0
     launcher: true

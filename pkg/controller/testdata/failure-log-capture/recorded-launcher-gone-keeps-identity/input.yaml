@@ -1,0 +1,12 @@
+workloadRef: j-workload
+recorded:
+  podName: j-workload-launcher-0-0
+  nodeName: node-j-workload-launcher-0-0
+  exitCode: 1
+  reason: Error
+pods:
+  - name: j-workload-node-0-0
+    exitCode: 137
+    reason: Error
+    finishedAt: 11
+    log: "sshd: terminated\n"

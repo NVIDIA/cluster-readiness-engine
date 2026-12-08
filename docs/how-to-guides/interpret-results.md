@@ -79,10 +79,12 @@ reports include the same data under
 `categories[].failedGroups[].failureLog`. The field is absent if the failed Job
 was deleted before the report was generated.
 
-The log comes from one selected pod. When capturing logs at terminal failure,
-the controller prefers a pod with an `OOMKilled` container. When no nonzero
-exit code was captured, both the human report and JSON omit it and retain the
-explanatory reason instead.
+The log comes from one selected pod. If the controller observed the failure
+while the workload was running, it keeps that pod's identity and only retries
+a missing log from that pod. Otherwise, at terminal failure it prefers a pod
+with an `OOMKilled` container. If the log was read successfully and contained
+no output, the report says so. When no nonzero exit code was captured, both
+the human report and JSON omit it and retain the explanatory reason instead.
 
 For workloads that retry failed containers, the controller can capture an
 excerpt from a previous attempt while the workload is still running. Anyone

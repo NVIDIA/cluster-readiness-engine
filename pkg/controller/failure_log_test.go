@@ -94,11 +94,10 @@ const (
 // disruptionTarget set carries DisruptionTarget=True, as an evicted or
 // preempted pod does.
 type failureLogInput struct {
-	WorkloadRef     string `yaml:"workloadRef"`
-	WorkloadCreated int64  `yaml:"workloadCreated"`
-	WorkloadGone    bool   `yaml:"workloadGone"`
-	Recorded        bool   `yaml:"recorded"`
-	RecordedTail    string `yaml:"recordedTail"`
+	WorkloadRef     string                    `yaml:"workloadRef"`
+	WorkloadCreated int64                     `yaml:"workloadCreated"`
+	WorkloadGone    bool                      `yaml:"workloadGone"`
+	Recorded        *nvcrev1alpha1.FailureLog `yaml:"recorded"`
 	Pods            []struct {
 		Name       string `yaml:"name"`
 		Created    int64  `yaml:"created"`
@@ -218,9 +217,7 @@ func newFailureLogReconciler(t testing.TB, raw string) (*JobReconciler, *nvcrev1
 			})
 		}
 	}
-	if in.Recorded {
-		job.Status.FailureLog = &nvcrev1alpha1.FailureLog{PodName: "recorded-earlier", Tail: in.RecordedTail}
-	}
+	job.Status.FailureLog = in.Recorded
 	c := fake.NewClientBuilder().WithScheme(scheme).WithObjects(objs...).
 		WithStatusSubresource(job, &trainerv1alpha1.TrainJob{}).
 		WithIndex(&corev1.Pod{}, nodemonitor.PodNVCREJobIndexField, func(obj client.Object) []string {

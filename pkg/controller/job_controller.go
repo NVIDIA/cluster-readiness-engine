@@ -1610,13 +1610,33 @@ func hasFailureLogTail(job *nvcrev1alpha1.Job) bool {
 	return job.Status.FailureLog != nil && job.Status.FailureLog.Tail != ""
 }
 
-// storeFailureLog keeps the first observation until a log excerpt is available.
+// storeFailureLog keeps the first observation and only accepts a missing
+// excerpt from the same pod. The status write can retry against a fresh Job.
 func storeFailureLog(job *nvcrev1alpha1.Job, candidate *nvcrev1alpha1.FailureLog) bool {
-	if candidate == nil || hasFailureLogTail(job) || (job.Status.FailureLog != nil && candidate.Tail == "") {
+	if candidate == nil || hasFailureLogTail(job) {
+		return false
+	}
+	if prior := job.Status.FailureLog; prior != nil &&
+		(candidate.Tail == "" || (prior.PodName != "" && prior.PodName != candidate.PodName)) {
 		return false
 	}
 	job.Status.FailureLog = candidate
 	return true
+}
+
+// podsForFailureLog limits log recovery to the recorded pod. A worker exiting
+// during teardown must not take over the launcher failure when its pod is gone.
+func podsForFailureLog(job *nvcrev1alpha1.Job, pods []corev1.Pod) []corev1.Pod {
+	prior := job.Status.FailureLog
+	if prior == nil || prior.PodName == "" {
+		return pods
+	}
+	for i := range pods {
+		if pods[i].Name == prior.PodName {
+			return pods[i : i+1]
+		}
+	}
+	return nil
 }
 
 // captureFailureLog finds the pod that caused the failure and stores its last
@@ -1641,21 +1661,16 @@ func (r *JobReconciler) captureFailureLog(ctx context.Context, job *nvcrev1alpha
 	// Launchers first: FinishedAt has one-second precision, the workers' sshd
 	// usually exits in the same second as the launcher, and failedContainerOf
 	// keeps the first container on a tie.
-	pods = append(launchers, pods...)
+	pods = podsForFailureLog(job, append(launchers, pods...))
 
 	failedPod, failedContainer := failedContainerOf(pods)
 	if failedPod != nil && storeFailureLog(job, r.readFailureLog(ctx, failedPod, failedContainer, false)) {
 		return true
 	}
-	if prior := job.Status.FailureLog; prior != nil {
+	if job.Status.FailureLog != nil {
 		// The observed worker may still expose its exit only in lastState.
 		// Keep its metadata if neither the current nor previous log is readable.
-		for i := range pods {
-			if pods[i].Name == prior.PodName {
-				return storeFailureLog(job, r.previousWorkerFailureLog(ctx, pods[i:i+1], metav1.Time{}))
-			}
-		}
-		return false
+		return storeFailureLog(job, r.previousWorkerFailureLog(ctx, pods, metav1.Time{}))
 	}
 	// Record why there is no log rather than leaving the field unset. A Job whose
 	// pod was reaped before the failure was recorded (backoff limit exceeded, for
@@ -1779,7 +1794,7 @@ func (r *JobReconciler) launcherFailureLog(ctx context.Context, job *nvcrev1alph
 		logf.FromContext(ctx).V(1).Info("Failed to list launcher pods for failure log capture", "error", err)
 		return nil
 	}
-	pod, container := failedContainerOf(pods)
+	pod, container := failedContainerOf(podsForFailureLog(job, pods))
 	if pod == nil {
 		return nil
 	}
@@ -1803,7 +1818,7 @@ func (r *JobReconciler) runningFailureLog(ctx context.Context, job *nvcrev1alpha
 		logf.FromContext(ctx).V(1).Info("Failed to list retrying pods for failure capture", "error", err)
 		return nil
 	}
-	return r.previousWorkerFailureLog(ctx, pods, workloadCreated)
+	return r.previousWorkerFailureLog(ctx, podsForFailureLog(job, pods), workloadCreated)
 }
 
 func (r *JobReconciler) previousWorkerFailureLog(ctx context.Context, pods []corev1.Pod, workloadCreated metav1.Time) *nvcrev1alpha1.FailureLog {
@@ -1835,7 +1850,8 @@ func (r *JobReconciler) previousWorkerFailureLog(ctx context.Context, pods []cor
 }
 
 // readFailureLog returns the failure record of one failed container, with the
-// tail of its log. A log that cannot be read leaves the tail empty.
+// tail of its log. An unavailable log leaves the tail empty for a later retry.
+// A clean read with no bytes records that the container produced no output.
 func (r *JobReconciler) readFailureLog(ctx context.Context, pod *corev1.Pod, container *corev1.ContainerStatus, previous bool) *nvcrev1alpha1.FailureLog {
 	log := logf.FromContext(ctx)
 	terminated := container.State.Terminated
@@ -1865,12 +1881,14 @@ func (r *JobReconciler) readFailureLog(ctx context.Context, pod *corev1.Pod, con
 	defer stream.Close() //nolint:errcheck
 
 	tail, err := readLogTail(stream, failureLogMaxBytes)
+	fl.Tail = tail
 	if err != nil {
 		log.V(1).Info("Failed to read pod logs", "pod", pod.Name, "error", err)
+	} else if tail == "" {
+		fl.Tail = "the failed container produced no log output"
 	}
-	fl.Tail = tail
 	log.Info("Captured failure log", "pod", pod.Name, "node", pod.Spec.NodeName,
-		"exitCode", fl.ExitCode, "bytes", len(fl.Tail))
+		"exitCode", fl.ExitCode, "bytes", len(tail))
 	return fl
 }
 
