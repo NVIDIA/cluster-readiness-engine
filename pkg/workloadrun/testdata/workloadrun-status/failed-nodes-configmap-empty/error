@@ -1,1 +1,1 @@
-reading failed nodes from ConfigMap default/run-failed-node-results: no failed-nodes.json.gz entry
+reading failed nodes from ConfigMap default/run-failed-node-results: no failed nodes in its failed-nodes.json.gz entry

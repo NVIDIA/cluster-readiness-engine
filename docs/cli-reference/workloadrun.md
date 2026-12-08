@@ -99,8 +99,8 @@ nvcrectl workloadrun report <name> [flags]
 Prints the current status of a WorkloadRun: `Pending`, `InProgress`,
 `Succeeded` or `Failed`. With `-o json` it also prints the name, the namespace
 and `failedNodes`, the names of the failed nodes the run recorded (`[]` when
-it recorded none). If the run's failed-nodes ConfigMap cannot be read, has no
-failed-nodes entry or cannot be decoded, for example because the kubeconfig
+it recorded none). If the run's failed-nodes ConfigMap cannot be read, holds no
+failed nodes or cannot be decoded, for example because the kubeconfig
 lacks `get` on `configmaps`, the command exits with an error rather than print
 `[]`. If the controller could not write that ConfigMap at all, the run has no
 record to read and `failedNodes` is `[]`.
