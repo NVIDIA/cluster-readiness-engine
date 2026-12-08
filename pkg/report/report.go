@@ -319,8 +319,10 @@ func FailedNodesFromRef(
 }
 
 // ReadFailedNodesFromRef is FailedNodesFromRef with the error returned: nil
-// nodes and a nil error mean the ref is unset or the ConfigMap holds no failed
-// nodes, and a failed Get or decode is an error.
+// nodes and a nil error mean the ref is unset. A failed Get or decode is an
+// error, and so is a ConfigMap with no failed-nodes entry: the controller sets
+// the ref only after writing a non-empty one, so a missing entry is lost data,
+// not "no failed nodes".
 func ReadFailedNodesFromRef(
 	ctx context.Context, c client.Client, namespace string, ref *corev1.TypedLocalObjectReference,
 ) ([]nvcrev1alpha1.FailedNode, error) {
@@ -330,6 +332,10 @@ func ReadFailedNodesFromRef(
 	cm := &corev1.ConfigMap{}
 	if err := c.Get(ctx, client.ObjectKey{Name: ref.Name, Namespace: namespace}, cm); err != nil {
 		return nil, fmt.Errorf("reading failed nodes from ConfigMap %s/%s: %w", namespace, ref.Name, err)
+	}
+	if len(cm.BinaryData[noderesults.FailedNodesConfigMapKey]) == 0 {
+		return nil, fmt.Errorf("reading failed nodes from ConfigMap %s/%s: no %s entry",
+			namespace, ref.Name, noderesults.FailedNodesConfigMapKey)
 	}
 	nodes, err := noderesults.DecodeFailedNodesFromConfigMap(cm)
 	if err != nil {
