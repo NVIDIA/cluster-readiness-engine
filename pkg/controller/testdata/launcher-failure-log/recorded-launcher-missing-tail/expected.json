@@ -3,5 +3,6 @@
   "nodeName": "node-j-workload-launcher-0-0",
   "exitCode": 1,
   "reason": "Error",
+  "containerID": "containerd://launcher",
   "tail": "mpirun exited with status 1\n"
 }

@@ -6,7 +6,8 @@
       "podName": "retrying-worker",
       "nodeName": "node-retrying-worker",
       "exitCode": 42,
-      "reason": "Error"
+      "reason": "Error",
+      "containerID": "containerd://fixture-1"
     }
   },
   {
@@ -17,6 +18,7 @@
       "nodeName": "node-retrying-worker",
       "exitCode": 42,
       "reason": "Error",
+      "containerID": "containerd://fixture-1",
       "tail": "fixture-exit-42\n"
     }
   },
@@ -28,6 +30,7 @@
       "nodeName": "node-retrying-worker",
       "exitCode": 42,
       "reason": "Error",
+      "containerID": "containerd://fixture-1",
       "tail": "fixture-exit-42\n"
     }
   },
@@ -39,6 +42,7 @@
       "nodeName": "node-retrying-worker",
       "exitCode": 42,
       "reason": "Error",
+      "containerID": "containerd://fixture-1",
       "tail": "fixture-exit-42\n"
     }
   }

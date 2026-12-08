@@ -462,9 +462,9 @@ type JobStatus struct {
 	// +optional
 	RestartCount int32 `json:"restartCount,omitempty"`
 
-	// failureLog captures the tail of pod logs from the most recent workload failure.
-	// Populated when the Job transitions to Failed. Only the pod that caused the
-	// failure (earliest non-zero exit code) is captured. Overwritten on each retry.
+	// failureLog records the selected workload failure and its log tail.
+	// The controller can capture it while the workload is still running.
+	// A successful workload or a checkpoint restart clears an early observation.
 	// Always set on failure: when no pod was available to read, reason and tail
 	// record why rather than leaving the field unset.
 	// +optional
@@ -685,6 +685,10 @@ type FailureLog struct {
 	// reason is the termination reason (e.g., "OOMKilled", "Error").
 	// +optional
 	Reason string `json:"reason,omitempty"`
+	// containerID identifies the terminated container instance. Log recovery
+	// can only complete an existing record if this ID still matches.
+	// +optional
+	ContainerID string `json:"containerID,omitempty"`
 	// tail is the end of the failed container's logs, up to 32 KB.
 	// When no pod was available to read, this explains why instead.
 	// +optional

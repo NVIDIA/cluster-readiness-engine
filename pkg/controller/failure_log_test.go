@@ -99,15 +99,16 @@ type failureLogInput struct {
 	WorkloadGone    bool                      `yaml:"workloadGone"`
 	Recorded        *nvcrev1alpha1.FailureLog `yaml:"recorded"`
 	Pods            []struct {
-		Name       string `yaml:"name"`
-		Created    int64  `yaml:"created"`
-		Launcher   bool   `yaml:"launcher"`
-		Running    bool   `yaml:"running"`
-		Failed     bool   `yaml:"failed"`
-		ExitCode   int32  `yaml:"exitCode"`
-		Reason     string `yaml:"reason"`
-		FinishedAt int64  `yaml:"finishedAt"`
-		Log        string `yaml:"log"`
+		Name        string `yaml:"name"`
+		Created     int64  `yaml:"created"`
+		Launcher    bool   `yaml:"launcher"`
+		Running     bool   `yaml:"running"`
+		Failed      bool   `yaml:"failed"`
+		ExitCode    int32  `yaml:"exitCode"`
+		Reason      string `yaml:"reason"`
+		ContainerID string `yaml:"containerID"`
+		FinishedAt  int64  `yaml:"finishedAt"`
+		Log         string `yaml:"log"`
 		// InitExitCode, when non-zero, fails the pod in its launcherInitContainer
 		// init container, as the KAI launcher wait does, with InitLog as that
 		// container's log. The main container is left waiting.
@@ -168,9 +169,10 @@ func newFailureLogReconciler(t testing.TB, raw string) (*JobReconciler, *nvcrev1
 			pod.Status.ContainerStatuses = []corev1.ContainerStatus{{
 				Name: stubContainer,
 				State: corev1.ContainerState{Terminated: &corev1.ContainerStateTerminated{
-					ExitCode:   sp.ExitCode,
-					Reason:     sp.Reason,
-					FinishedAt: at(sp.FinishedAt),
+					ExitCode:    sp.ExitCode,
+					Reason:      sp.Reason,
+					ContainerID: sp.ContainerID,
+					FinishedAt:  at(sp.FinishedAt),
 				}},
 			}}
 		}
@@ -332,11 +334,12 @@ func TestRetryingWorkloadFailureLog(t *testing.T) {
 			Reason   string `json:"retryReason"`
 			Log      string `json:"previousLog"`
 			Steps    []struct {
-				Name           string `json:"name"`
-				LogAvailable   bool   `json:"logAvailable"`
-				DeletePod      bool   `json:"deletePod"`
-				TrainCondition string `json:"trainCondition"`
-				LogRequests    int32  `json:"logRequests"`
+				Name            string `json:"name"`
+				LogAvailable    bool   `json:"logAvailable"`
+				DeletePod       bool   `json:"deletePod"`
+				TrainCondition  string `json:"trainCondition"`
+				LogRequests     int32  `json:"logRequests"`
+				RestartExitCode *int32 `json:"restartExitCode"`
 			} `json:"steps"`
 		}
 		require.NoError(tc.T, yaml.Unmarshal([]byte(tc.Inputs["input.yaml"]), &input))
@@ -356,11 +359,16 @@ func TestRetryingWorkloadFailureLog(t *testing.T) {
 		container.State = corev1.ContainerState{
 			Waiting: &corev1.ContainerStateWaiting{Reason: "CrashLoopBackOff"},
 		}
-		container.RestartCount = 1
-		container.LastTerminationState.Terminated = &corev1.ContainerStateTerminated{
-			ExitCode: input.ExitCode, Reason: input.Reason, FinishedAt: metav1.Now(),
+		recordRestart := func(exitCode int32) {
+			container := &pod.Status.ContainerStatuses[0]
+			container.RestartCount++
+			container.LastTerminationState.Terminated = &corev1.ContainerStateTerminated{
+				ExitCode: exitCode, Reason: input.Reason, FinishedAt: metav1.Now(),
+				ContainerID: "containerd://fixture-" + strconv.Itoa(int(container.RestartCount)),
+			}
+			require.NoError(tc.T, r.Status().Update(ctx, &pod))
 		}
-		require.NoError(tc.T, r.Status().Update(ctx, &pod))
+		recordRestart(input.ExitCode)
 
 		var logAvailable atomic.Bool
 		var logRequests atomic.Int32
@@ -388,6 +396,9 @@ func TestRetryingWorkloadFailureLog(t *testing.T) {
 		snapshots := make([]statusSnapshot, 0, len(input.Steps))
 		for _, step := range input.Steps {
 			logAvailable.Store(step.LogAvailable)
+			if step.RestartExitCode != nil {
+				recordRestart(*step.RestartExitCode)
+			}
 			if step.DeletePod {
 				require.NoError(tc.T, r.Delete(ctx, &pod))
 			}
@@ -557,7 +568,7 @@ func TestFailedContainerOf(t *testing.T) {
 	}}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			gotPod, gotContainer := failedContainerOf(tt.pods)
+			gotPod, gotContainer := failedContainerOf(tt.pods, nil)
 			if tt.wantPod == "" {
 				require.Nil(t, gotPod)
 				require.Nil(t, gotContainer)

@@ -4,10 +4,12 @@ recorded:
   nodeName: node-j-workload-launcher-0-0
   exitCode: 1
   reason: Error
+  containerID: containerd://launcher
 pods:
   - name: j-workload-launcher-0-0
     launcher: true
     exitCode: 1
     reason: Error
+    containerID: containerd://launcher
     finishedAt: 10
     log: "mpirun exited with status 1\n"

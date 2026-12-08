@@ -4,6 +4,7 @@ recorded:
   nodeName: node-j-workload-launcher-0-0
   exitCode: 1
   reason: Error
+  containerID: containerd://launcher
 pods:
   - name: j-workload-node-0-0
     exitCode: 137
