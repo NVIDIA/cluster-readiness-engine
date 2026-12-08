@@ -173,6 +173,11 @@ The override also runs the Megatron DDP stream-order guard described under
 `p6-b300.48xlarge` nodes; all 16 ranks selected the `efa` provider, with NCCL
 2.29.7 and Libfabric 2.3 in the NCCL logs.
 
+`training/nemotron5-56b` has no AWS B300 override and renders the base entry:
+`nvcr.io/nvidia/pytorch:25.08-py3`, with no `vpc.amazonaws.com/efa` request or
+NCCL plugin selection. 56B has not been validated on AWS B300; do not treat
+that render as supported EFA training.
+
 RTX PRO 6000 defaults to **eight GPUs per node**, including on GCP. The default
 is architecture-based, not machine-shape detection. On smaller G4 nodes, set
 `gpusPerNode` explicitly in the Certification or WorkloadRun to the node's
