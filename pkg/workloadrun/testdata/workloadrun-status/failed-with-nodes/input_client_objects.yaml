@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 
 # A failed run whose failedNodesRef resolves to two nodes. failedNodes lists
-# their names.
+# their names. InProgress is also true, to pin that Failed wins over it.
 apiVersion: nvcre.nvidia.com/v1alpha1
 kind: WorkloadRun
 metadata:
@@ -21,6 +21,11 @@ status:
       reason: WorkflowFailed
       message: workflow failed
       lastTransitionTime: "2026-08-07T01:00:00Z"
+    - type: InProgress
+      status: "True"
+      reason: WorkflowRunning
+      message: workflow running
+      lastTransitionTime: "2026-08-07T00:00:00Z"
   failedNodesRef:
     kind: ConfigMap
     name: run-failed-node-results

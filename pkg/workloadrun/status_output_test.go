@@ -53,8 +53,12 @@ func TestWorkloadRunStatusJSON(t *testing.T) {
 		if err := c.Get(context.Background(), *key, &run); err != nil {
 			return err
 		}
+		out, err := workloadRunStatus(context.Background(), c, &run)
+		if err != nil {
+			return err
+		}
 		var buf bytes.Buffer
-		if err := writeWorkloadRunStatusJSON(&buf, workloadRunStatus(context.Background(), c, &run)); err != nil {
+		if err := writeWorkloadRunStatusJSON(&buf, out); err != nil {
 			return err
 		}
 		tc.Actual = buf.String()

@@ -1949,14 +1949,22 @@ func workloadRunStatusPhase(run *nvcrev1alpha1.WorkloadRun) string {
 }
 
 // workloadRunStatus builds the JSON output of workloadrun status. It is separate
-// from the command so a test can check the exact bytes the command writes.
-func workloadRunStatus(ctx context.Context, c client.Client, run *nvcrev1alpha1.WorkloadRun) WorkloadRunStatusOutput {
+// from the command so a test can check the exact bytes the command writes. A
+// failedNodesRef that cannot be read or decoded is an error, so failedNodes is
+// [] only when no node failed.
+func workloadRunStatus(
+	ctx context.Context, c client.Client, run *nvcrev1alpha1.WorkloadRun,
+) (WorkloadRunStatusOutput, error) {
+	failed, err := report.ReadFailedNodesFromRef(ctx, c, run.Namespace, run.Status.FailedNodesRef)
+	if err != nil {
+		return WorkloadRunStatusOutput{}, err
+	}
 	return WorkloadRunStatusOutput{
 		Name:        run.Name,
 		Namespace:   run.Namespace,
 		Status:      workloadRunStatusPhase(run),
-		FailedNodes: noderesults.FailedNodeNames(report.FailedNodesFromRef(ctx, c, run.Namespace, run.Status.FailedNodesRef)),
-	}
+		FailedNodes: noderesults.FailedNodeNames(failed),
+	}, nil
 }
 
 // writeWorkloadRunStatusJSON writes out the way workloadrun status -o json does.
@@ -1996,7 +2004,11 @@ func newWorkloadRunStatusCommand() *cobra.Command {
 			}
 
 			if output == outputJSON {
-				return writeWorkloadRunStatusJSON(os.Stdout, workloadRunStatus(ctx, c, &run))
+				out, err := workloadRunStatus(ctx, c, &run)
+				if err != nil {
+					return err
+				}
+				return writeWorkloadRunStatusJSON(os.Stdout, out)
 			}
 
 			fmt.Println(workloadRunStatusPhase(&run))

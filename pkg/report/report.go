@@ -307,22 +307,35 @@ type GroupBandwidthRow struct {
 // ---------------------------------------------------------------------------
 
 // FailedNodesFromRef resolves a nodeResultsRef to its failed-nodes list by fetching
-// the referenced ConfigMap and decoding the failed-nodes entry.
+// the referenced ConfigMap and decoding the failed-nodes entry. It is
+// best-effort: a read or decode error returns nil, the same as a nil ref. Use
+// ReadFailedNodesFromRef when an unreadable ConfigMap must not pass for "no
+// failed nodes".
 func FailedNodesFromRef(
 	ctx context.Context, c client.Client, namespace string, ref *corev1.TypedLocalObjectReference,
 ) []nvcrev1alpha1.FailedNode {
+	nodes, _ := ReadFailedNodesFromRef(ctx, c, namespace, ref)
+	return nodes
+}
+
+// ReadFailedNodesFromRef is FailedNodesFromRef with the error returned: nil
+// nodes and a nil error mean the ref is unset or the ConfigMap holds no failed
+// nodes, and a failed Get or decode is an error.
+func ReadFailedNodesFromRef(
+	ctx context.Context, c client.Client, namespace string, ref *corev1.TypedLocalObjectReference,
+) ([]nvcrev1alpha1.FailedNode, error) {
 	if ref == nil || ref.Name == "" {
-		return nil
+		return nil, nil
 	}
 	cm := &corev1.ConfigMap{}
 	if err := c.Get(ctx, client.ObjectKey{Name: ref.Name, Namespace: namespace}, cm); err != nil {
-		return nil
+		return nil, fmt.Errorf("reading failed nodes from ConfigMap %s/%s: %w", namespace, ref.Name, err)
 	}
 	nodes, err := noderesults.DecodeFailedNodesFromConfigMap(cm)
 	if err != nil {
-		return nil
+		return nil, fmt.Errorf("reading failed nodes from ConfigMap %s/%s: %w", namespace, ref.Name, err)
 	}
-	return nodes
+	return nodes, nil
 }
 
 // CertFailedNodeDetails returns every distinct (node, reason, message) failure
