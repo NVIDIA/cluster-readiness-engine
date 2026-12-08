@@ -1928,8 +1928,8 @@ type WorkloadRunStatusOutput struct {
 	Name      string `json:"name"`
 	Namespace string `json:"namespace"`
 	Status    string `json:"status"`
-	// FailedNodes is always written, as [] when no node failed: an absent key
-	// reads as "unknown" to a caller, not "none".
+	// FailedNodes is always written, as [] when the run recorded no failed
+	// node: an absent key reads as "unknown" to a caller, not "none".
 	FailedNodes []string `json:"failedNodes"`
 }
 
@@ -1951,7 +1951,7 @@ func workloadRunStatusPhase(run *nvcrev1alpha1.WorkloadRun) string {
 // workloadRunStatus builds the JSON output of workloadrun status. It is separate
 // from the command so a test can check the exact bytes the command writes. A
 // failedNodesRef that cannot be read or decoded is an error, so failedNodes is
-// [] only when no node failed.
+// [] only when the run recorded no failed node.
 func workloadRunStatus(
 	ctx context.Context, c client.Client, run *nvcrev1alpha1.WorkloadRun,
 ) (WorkloadRunStatusOutput, error) {
