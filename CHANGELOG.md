@@ -19,10 +19,10 @@ followed them.
 
 - `nvcrectl workloadrun status -o json` writes `"failedNodes": []` when the
   run recorded no failed node, instead of leaving the key out (#643). An
-  absent key reads as "unknown", not "none", and every other `failedNodes` output already writes
-  `[]`. If the run's failed-nodes ConfigMap cannot be read, has no
-  failed-nodes entry or cannot be decoded, the command exits with an error
-  instead of reporting no failed nodes.
+  absent key reads as "unknown", not "none", and every other `failedNodes`
+  output already writes `[]`. If the run's failed-nodes ConfigMap cannot be
+  read, has no failed-nodes entry or cannot be decoded, the command exits with
+  an error instead of reporting no failed nodes.
 
 ## [0.15.0] - 2026-12-07
 
