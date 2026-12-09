@@ -4,8 +4,6 @@
 # AWS B300 training image, pinned by digest on the trainer and both init
 # containers. The DDP stream-order guard is the script from
 # deps/aws-rtxpro6000-training-image.yaml (ADR-109).
-# The image config at this digest sets EFA_VERSION=1.46.0 and
-# AWS_OFI_NCCL_VERSION=1.17.3.
 - apiVersion: trainer.kubeflow.org/v1alpha1
   kind: TrainingRuntime
   metadata:
@@ -21,6 +19,7 @@
                 spec:
                   containers:
                   - name: node
+                    # Image config: EFA_VERSION=1.46.0, AWS_OFI_NCCL_VERSION=1.17.3.
                     image: nvcr.io/nvidia/pytorch:26.04-py3@sha256:be06a21bd95a46bce1a5cfc0576051a40209f328440edaa2ba5cd35abf85ca1a
                   initContainers:
                   - name: megatron-clone

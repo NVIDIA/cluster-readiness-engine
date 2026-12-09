@@ -659,12 +659,10 @@ overrides:
             - name: NCCL_SOCKET_IFNAME
               value: eth0
 # --- Opt-in host RDMA device access (rdmaDeviceAccess: hostPath; ADR-088) ---
-# Renders nothing unless the option is set. Placed after the platform patches
-# above so the privileged flag and the /dev/infiniband mount survive them.
+# Renders nothing unless the option is set.
 {{ lib "overrides/hostpath-rdma.yaml" . }}
 # --- AWS + GB300 (EFA) ---
-# Appended to the list so that adding it shifted no existing override's index
-# in the applied-overrides record. It still follows the GB200/GB300 base block.
+# Follows the GB200/GB300 base block.
 # Matched on fabric efa (ADR-110): requests the EFA devices in place of the RoCE
 # claim. The pytorch image's aws-ofi-nccl plugin is the transport here, so the
 # plugin strip above is RoCE only. NCCL_MNNVL_ENABLE, NVLS and CUMEM already come
