@@ -1,0 +1,10 @@
+{
+  "accepted": false,
+  "causes": [
+    {
+      "type": "FieldValueInvalid",
+      "field": "spec.gpuResourceName",
+      "message": "Invalid value: \"kubernetes.io/gpu\": gpuResourceName must not use the reserved kubernetes.io or k8s.io domains"
+    }
+  ]
+}

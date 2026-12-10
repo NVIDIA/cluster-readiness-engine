@@ -598,10 +598,16 @@ func (r *WorkloadRunReconciler) buildWorkflowSpecWithWarning(
 		enableMNNVL = *spec.EnableMNNVL
 	}
 
+	gpuResourceName := ""
+	if spec.GpuResourceName != nil {
+		gpuResourceName = *spec.GpuResourceName
+	}
+
 	// Resolved on the nodes the Workflow will run the job on, as a
 	// Certification resolves it: the primary architecture's nodes with the
 	// GPUs the run requests.
-	fabric, err := r.resolveWRFabric(ctx, spec, detectedPlatform, gpuArch, fabricNodes(nodes, gpusPerNode))
+	fabric, err := r.resolveWRFabric(ctx, spec, detectedPlatform, gpuArch,
+		fabricNodesForResource(nodes, gpusPerNode, platform.ResolveGPUResourceName(gpuResourceName)))
 	if err != nil {
 		return nil, wrBuildNotes{}, err
 	}
@@ -656,15 +662,16 @@ func (r *WorkloadRunReconciler) buildWorkflowSpecWithWarning(
 
 	// Build runtime dependency.
 	rtCfg := platform.RuntimeConfig{
-		EntryName:      run.Name,
-		Image:          spec.Image,
-		NodesPerJob:    nodesPerJob,
-		GpusPerNode:    gpusPerNode,
-		Env:            mergedEnv,
-		Volumes:        volumes,
-		VolumeMounts:   volumeMounts,
-		InitContainers: spec.InitContainers,
-		Resources:      spec.Resources,
+		EntryName:       run.Name,
+		Image:           spec.Image,
+		NodesPerJob:     nodesPerJob,
+		GpusPerNode:     gpusPerNode,
+		GpuResourceName: gpuResourceName,
+		Env:             mergedEnv,
+		Volumes:         volumes,
+		VolumeMounts:    volumeMounts,
+		InitContainers:  spec.InitContainers,
+		Resources:       spec.Resources,
 	}
 	if spec.GangScheduler != nil {
 		rtCfg.GangSchedulerName = spec.GangScheduler.SchedulerName

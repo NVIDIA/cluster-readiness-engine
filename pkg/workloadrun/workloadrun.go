@@ -362,15 +362,16 @@ func BuildWorkflowSpecForFabric(
 
 	// Build runtime dependency.
 	rtCfg := platform.RuntimeConfig{
-		EntryName:      run.Name,
-		Image:          spec.Image,
-		NodesPerJob:    controller.NodesPerJobForScale(spec.Orchestration, spec.NumNodes),
-		GpusPerNode:    gpusPerNode,
-		Env:            mergedEnv,
-		Volumes:        volumes,
-		VolumeMounts:   volumeMounts,
-		InitContainers: spec.InitContainers,
-		Resources:      spec.Resources,
+		EntryName:       run.Name,
+		Image:           spec.Image,
+		NodesPerJob:     controller.NodesPerJobForScale(spec.Orchestration, spec.NumNodes),
+		GpusPerNode:     gpusPerNode,
+		GpuResourceName: derefString(spec.GpuResourceName),
+		Env:             mergedEnv,
+		Volumes:         volumes,
+		VolumeMounts:    volumeMounts,
+		InitContainers:  spec.InitContainers,
+		Resources:       spec.Resources,
 	}
 	if spec.GangScheduler != nil {
 		rtCfg.GangSchedulerName = spec.GangScheduler.SchedulerName
@@ -755,7 +756,7 @@ func runWorkloadRunRenderDryRun(
 	// Resolved on the nodes the Workflow runs the job on, as the WorkloadRun
 	// controller resolves it.
 	fabric, err := render.ResolveDryRunFabric(ctx, c, run.Spec.Fabric, effectivePlatform, gpuArch,
-		controller.FabricNodes(nodes, gpusPerNode), os.Stderr)
+		controller.FabricNodesForResource(nodes, gpusPerNode, platform.ResolveGPUResourceName(derefString(run.Spec.GpuResourceName))), os.Stderr)
 	if err != nil {
 		return err
 	}
@@ -1607,6 +1608,13 @@ func readWorkloadRun(file string) (*nvcrev1alpha1.WorkloadRun, error) {
 	// networkAttachments: the CRD rules, mirrored for the offline path.
 	if err := validateWRNetworkAttachments(&run.Spec); err != nil {
 		return nil, fmt.Errorf("workloadrun %s: %w", run.Name, err)
+	}
+
+	// gpuResourceName: the CRD extended-resource rules, mirrored for the offline path.
+	if run.Spec.GpuResourceName != nil {
+		if err := platform.ValidateExtendedResourceName("gpuResourceName", *run.Spec.GpuResourceName); err != nil {
+			return nil, fmt.Errorf("workloadrun %s: %w", run.Name, err)
+		}
 	}
 
 	return &run, nil

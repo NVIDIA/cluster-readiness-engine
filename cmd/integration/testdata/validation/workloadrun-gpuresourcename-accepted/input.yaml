@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+
+# Valid custom GPU extended resource names (including MIG profiles) are accepted
+# by the WorkloadRun CRD.
+apiVersion: nvcre.nvidia.com/v1alpha1
+kind: WorkloadRun
+metadata:
+  name: val-wr-gpuname-accepted
+  namespace: default
+spec:
+  image: nvcr.io/nvidia/pytorch:latest
+  numNodes: 1
+  gpusPerNode: 1
+  gpuResourceName: nvidia.com/mig-1g.10gb
+  framework:
+    exec:
+      command: ["echo"]
+  target:
+    nodeSelector:
+      nvidia.com/gpu.product: NVIDIA-H100-80GB-HBM3

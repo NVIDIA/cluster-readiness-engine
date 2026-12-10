@@ -16,7 +16,8 @@ import (
 )
 
 type workerResourcesInput struct {
-	GpusPerNode int32 `yaml:"gpusPerNode"`
+	GpusPerNode     int32  `yaml:"gpusPerNode"`
+	GpuResourceName string `yaml:"gpuResourceName"`
 	// OmitResources models a WorkloadRun that does not set spec.resources.
 	OmitResources bool                         `yaml:"omitResources"`
 	Resources     *corev1.ResourceRequirements `yaml:"resources"`
@@ -37,11 +38,12 @@ func TestWorkerResources(t *testing.T) {
 			return err
 		}
 
+		gpuRes := ResolveGPUResourceName(in.GpuResourceName)
 		var out any
 		if in.OmitResources {
-			out = defaultWorkerResources(in.GpusPerNode)
+			out = defaultWorkerResources(in.GpusPerNode, gpuRes)
 		} else {
-			out = withGPURequest(in.Resources, in.GpusPerNode)
+			out = withGPURequest(in.Resources, in.GpusPerNode, gpuRes)
 		}
 
 		b, err := json.MarshalIndent(out, "", "  ")
@@ -60,12 +62,12 @@ func TestWithGPURequestDoesNotMutateTheCaller(t *testing.T) {
 	in := &corev1.ResourceRequirements{
 		Limits: corev1.ResourceList{"memory": resource.MustParse("8Gi")},
 	}
-	_ = withGPURequest(in, 2)
+	_ = withGPURequest(in, 2, DefaultGPUResourceName)
 
-	_, ok := in.Limits[gpuResourceName]
+	_, ok := in.Limits[DefaultGPUResourceName]
 	require.False(t, ok, "withGPURequest must copy, not edit in place")
 }
 
 func TestWithGPURequestPassesNilThrough(t *testing.T) {
-	require.Nil(t, withGPURequest(nil, 8))
+	require.Nil(t, withGPURequest(nil, 8, DefaultGPUResourceName))
 }
