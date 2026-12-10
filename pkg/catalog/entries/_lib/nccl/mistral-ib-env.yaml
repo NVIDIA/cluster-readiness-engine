@@ -1,6 +1,10 @@
 # SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 # SPDX-License-Identifier: Apache-2.0
 
+# NCCL_DMABUF_ENABLE is deliberately not set: NCCL defaults it to 1 and disables
+# DMA-BUF by itself on a node that does not support it. Forcing it to 0 turned
+# off GPUDirect RDMA across racks.
+
 - name: NCCL_DEBUG
   value: INFO
 - name: NCCL_MNNVL_ENABLE
@@ -19,5 +23,3 @@
   value: "^ds12"
 - name: CUDA_CACHE_DISABLE
   value: "1"
-- name: NCCL_DMABUF_ENABLE
-  value: "0"
