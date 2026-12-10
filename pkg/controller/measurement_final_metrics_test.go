@@ -219,7 +219,7 @@ func testFinalBandwidthMetricsStatusWriteFailure(t *testing.T) {
 		},
 	}
 	recordNCCLBandwidthMetrics(ns, name, job, workflow, finalMetricNCCLTest, "1024", 1, 2)
-	defer cleanupNCCLBandwidthMetrics(ns, name, job, workflow, finalMetricNCCLTest, []string{"1024"})
+	defer cleanupMeasurementBandwidthMetrics(ns, name)
 	c := builder.WithObjects(m).WithStatusSubresource(m).Build()
 	r := &BandwidthMeasurementReconciler{Client: c}
 	_, err := r.finalizeTerminal(ctx, m, jobTerminalTime, terminalOutcome{
@@ -258,7 +258,7 @@ func TestFinalBandwidthMetricsPublishConflictWinner(t *testing.T) {
 	candidate.Status = nvcrev1alpha1.BandwidthMeasurementStatus{}
 	c := builder.WithObjects(winner).WithStatusSubresource(winner).Build()
 	r := &BandwidthMeasurementReconciler{Client: c}
-	defer cleanupNCCLBandwidthMetrics(ns, name, job, workflow, finalMetricNCCLTest, []string{"1024"})
+	defer cleanupMeasurementBandwidthMetrics(ns, name)
 	_, err := r.finalizeTerminal(ctx, candidate, jobTerminalTime, terminalOutcome{
 		reason: reasonBandwidthJobSucceeded, replace: true,
 		results: []nvcrev1alpha1.BandwidthResult{{SizeBytes: 1024, AlgBW: "80", BusBW: "70"}},
@@ -268,5 +268,53 @@ func TestFinalBandwidthMetricsPublishConflictWinner(t *testing.T) {
 	}
 	if got := promtest.ToFloat64(ncclBusBWGauge.WithLabelValues(ns, name, job, workflow, finalMetricNCCLTest, "1024")); got != 33 {
 		t.Fatalf("got %v, want persisted conflict winner 33", got)
+	}
+}
+
+func TestFinalBandwidthMetricsResyncsUpdatedWorkflowLabel(t *testing.T) {
+	const ns, name, job = "final-label-update", "measurement-label-update", "job"
+	cleanupMeasurementBandwidthMetrics(ns, name)
+	defer cleanupMeasurementBandwidthMetrics(ns, name)
+
+	objectMeta := metav1.ObjectMeta{
+		Name: name, Namespace: ns,
+		Labels: map[string]string{labelWorkflowTracking: "old-workflow"},
+	}
+	m := &nvcrev1alpha1.BandwidthMeasurement{
+		ObjectMeta: objectMeta,
+		Spec: nvcrev1alpha1.BandwidthMeasurementSpec{
+			JobRef: corev1.TypedLocalObjectReference{Name: job}, TestType: finalMetricNCCLTest,
+		},
+		Status: nvcrev1alpha1.BandwidthMeasurementStatus{
+			Conditions: []metav1.Condition{{
+				Type:   nvcrev1alpha1.BandwidthMeasurementComplete,
+				Status: metav1.ConditionTrue,
+				Reason: reasonBandwidthJobSucceeded,
+			}},
+			Results: []nvcrev1alpha1.BandwidthResult{{SizeBytes: 1024, AlgBW: "10", BusBW: "20"}},
+		},
+	}
+	if !syncFinalBandwidthMetrics(m) {
+		t.Fatal("first sync did not publish final metrics")
+	}
+
+	m.Labels[labelWorkflowTracking] = "new-workflow"
+	if !syncFinalBandwidthMetrics(m) {
+		t.Fatal("workflow label change did not refresh final metrics")
+	}
+	samples, err := gatherFinalMetricSamples(ns, name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(samples) != 4 {
+		t.Fatalf("got %d final metric samples, want 4", len(samples))
+	}
+	for _, sample := range samples {
+		if sample.Workflow != "new-workflow" {
+			t.Errorf("metric %s retained workflow label %q", sample.Name, sample.Workflow)
+		}
+		if sample.Size != "1024" {
+			t.Errorf("metric %s has size %q, want 1024", sample.Name, sample.Size)
+		}
 	}
 }

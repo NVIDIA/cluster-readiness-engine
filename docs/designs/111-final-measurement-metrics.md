@@ -10,7 +10,7 @@ Issue #475 reports that short NCCL runs can finish before any provisional sample
 
 Keep the existing NCCL metric names and labels. While a measurement runs, its gauges remain provisional. After a successful terminal status write, replace provisional samples with the final results for `JobSucceeded`. Clear gauges for unsuccessful or empty terminal outcomes. A reconciliation of an already-complete measurement restores successful final metrics from frozen status without rereading logs or recomputing values.
 
-Preserve the first-terminal-write-wins rule: publish the status returned after conflict handling, never the rejected candidate. A failed status write must not publish candidate metrics. A cancelled reconcile must not publish metrics after the status retry helper suppresses cancellation.
+Preserve the first-terminal-write-wins rule: publish the status returned after conflict handling, never the rejected candidate. A failed status write must not publish candidate metrics.
 
 Deletion removes every series belonging to the namespace and measurement, even if its Job is gone or labels changed. Retained series are bounded by existing measurement objects, not elapsed time or Job lifetime.
 
