@@ -155,10 +155,6 @@
                     "value": "1"
                   },
                   {
-                    "name": "NCCL_DMABUF_ENABLE",
-                    "value": "0"
-                  },
-                  {
                     "name": "NCCL_SHM_DISABLE",
                     "value": "1"
                   },
