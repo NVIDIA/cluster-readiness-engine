@@ -19,9 +19,11 @@ followed them.
 
 - Mistral GB300 entries no longer force `NCCL_DMABUF_ENABLE=0`, so DMA-BUF GPU
   Direct RDMA is used for inter-node InfiniBand traffic. The value applied to every
-  `metal3://` GB300 site and disabled GPUDirect RDMA across racks. NCCL keeps its
-  default of enabled and turns DMA-BUF off itself on a node that does not support
-  it (#661)
+  `metal3://` GB300 site, and on a node without nv_peermem it staged traffic across
+  racks through host memory. NCCL keeps its default of enabled and turns DMA-BUF off
+  itself on a node that reports it unsupported. A node whose DMA-BUF registration
+  fails at run time sets `NCCL_DMABUF_ENABLE=0` in `categories[].options.env` or the
+  WorkloadRun's `spec.env` (#661)
 
 ## [0.15.0] - 2026-12-07
 
