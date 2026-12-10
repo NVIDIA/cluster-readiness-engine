@@ -124,6 +124,33 @@ func TestEffectiveGPURequest(t *testing.T) {
 			gpuRes:      "",
 			want:        2,
 		},
+		{
+			name: "scaled whole-number decimal quantity",
+			res: &corev1.ResourceRequirements{
+				Limits: corev1.ResourceList{customRes: resource.MustParse("1.0")},
+			},
+			gpusPerNode: 8,
+			gpuRes:      customRes,
+			want:        1,
+		},
+		{
+			name: "scaled whole-number milli quantity",
+			res: &corev1.ResourceRequirements{
+				Requests: corev1.ResourceList{customRes: resource.MustParse("1000m")},
+			},
+			gpusPerNode: 8,
+			gpuRes:      customRes,
+			want:        1,
+		},
+		{
+			name: "scaled zero quantity",
+			res: &corev1.ResourceRequirements{
+				Limits: corev1.ResourceList{customRes: resource.MustParse("0.0")},
+			},
+			gpusPerNode: 8,
+			gpuRes:      customRes,
+			want:        0,
+		},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {

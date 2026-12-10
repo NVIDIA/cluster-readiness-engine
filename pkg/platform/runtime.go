@@ -145,6 +145,24 @@ func withGPURequest(res *corev1.ResourceRequirements, gpusPerNode int32, gpuReso
 	return out
 }
 
+// wholeQuantityInt64 returns the exact integer value of q when q represents a
+// whole number, including scaled forms such as "1.0" or "1000m" for which
+// q.AsInt64() returns false.
+func wholeQuantityInt64(q resource.Quantity) (int64, bool) {
+	if n, ok := q.AsInt64(); ok {
+		return n, true
+	}
+	mv := q.MilliValue()
+	if mv%1000 != 0 {
+		return 0, false
+	}
+	n := mv / 1000
+	if q.Cmp(*resource.NewQuantity(n, resource.DecimalSI)) != 0 {
+		return 0, false
+	}
+	return n, true
+}
+
 // EffectiveGPURequest returns the per-node count of gpuResource the worker
 // container will actually request. When res explicitly names gpuResource in
 // limits or requests (including an explicit zero), that explicit value wins
@@ -159,7 +177,7 @@ func EffectiveGPURequest(res *corev1.ResourceRequirements, gpusPerNode int32, gp
 		)
 		for _, list := range []corev1.ResourceList{res.Limits, res.Requests} {
 			if q, ok := list[resName]; ok {
-				if n, exact := q.AsInt64(); exact {
+				if n, exact := wholeQuantityInt64(q); exact {
 					if !found || n > best {
 						best = n
 					}
