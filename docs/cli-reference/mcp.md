@@ -51,7 +51,7 @@ In the target namespace the tools need:
 `certifications` is always fetched by name, so `get` is enough; it does not need `list`.
 
 <Warning>
-`report.Build` treats every one of these reads as best-effort: a read it is not permitted to make is skipped, not reported. Bind all of them, or `get_certification_report` returns a successful response with metrics, bandwidth, and diagnose data silently absent, and `get_certification_status` reports an empty `failedNodes` for what is really "not allowed to look". The missing data is not one obvious field, so a partial binding is hard to notice from the output alone.
+`report.Build` treats every one of these reads as best-effort: a read it is not permitted to make is skipped, not reported. Bind all of them, or `get_certification_report` returns a successful response with metrics, bandwidth, and diagnose data silently absent, and `get_certification_status` reports an empty `failedNodes` for what is really "not allowed to look". The missing data is not one obvious field, so a partial binding is hard to notice from the output alone. A read that runs past `--request-timeout` is skipped the same way: only a timeout on the Certification itself comes back as a tool error.
 </Warning>
 
 ### Client configuration
@@ -75,6 +75,7 @@ Most MCP clients spawn the server themselves over stdio. For example, in Claude 
 |------|---------|-------------|
 | `--kubeconfig` | `~/.kube/config` | Path to the kubeconfig file to use for requests |
 | `--context` | current context | Name of the kubeconfig context to use |
+| `--request-timeout` | `30s` | Time limit for each API request, so a tool call against an API server that does not answer ends with an error. `0` means no limit |
 
 ### Example
 

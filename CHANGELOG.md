@@ -15,6 +15,78 @@ followed them.
 
 ## [Unreleased]
 
+### Added
+
+- AWS B300 (`p6-b300.48xlarge`) override for `training/nemotron5-8b`: 16
+  `vpc.amazonaws.com/efa` devices per worker, the H100 EFA transport env plus
+  `NCCL_NET_PLUGIN=ofi`, and NGC PyTorch `26.04-py3` pinned by digest on the trainer
+  and both init containers, with the Megatron DDP stream-order guard from the AWS RTX
+  PRO 6000 arm. `ATTENTION_BACKEND` for this entry on AWS B300 changes from `flash`
+  to `auto`, as on AWS H100 (#628).
+
+### Fixed
+
+- `nvcrectl workloadrun status -o json` writes `"failedNodes": []` when the
+  run recorded no failed node, instead of leaving the key out (#643). An
+  absent key reads as "unknown", not "none", and every other `failedNodes`
+  output already writes `[]`. If the run's failed-nodes ConfigMap cannot be
+  read, holds no failed nodes or cannot be decoded, the command exits with
+  an error instead of reporting no failed nodes.
+
+## [0.15.0] - 2026-12-07
+
+### Fixed
+
+- `nvcrectl mcp serve` bounds each API request with a new `--request-timeout`
+  flag (default `30s`) (#633). With no timeout, a tool call against an API
+  server that accepted the connection but never answered blocked forever:
+  controller-runtime's first-use discovery does not take the call's context,
+  so neither a cancel nor stdin closing ended it, and the process could not
+  exit. A timeout on the Certification read now ends the call with a tool
+  error. A later read that times out is skipped like any other best-effort
+  read, so the report comes back without that data.
+
+### Changed
+
+- `nvcrectl` builds against the `modelcontextprotocol/go-sdk` v1.9.0 library, up
+  from v1.8.0 (#655). The release tightens JSON-RPC error codes, decodes JSON
+  numbers exactly rather than through `float64`, and bounds peer-controlled
+  inputs. It negotiates the same `2026-07-28` protocol revision as before.
+
+## [0.14.0] - 2026-11-30
+
+### Fixed
+
+- `nvcrectl certification report --results-file` and the MCP
+  `get_certification_report` tool write `"categories": []` instead of `null`
+  for a Certification with no category status yet, and
+  `nvcrectl workloadrun report --results-file` writes `"failedNodes": []`
+  instead of `null` when no node failed (#634). The MCP status tool already
+  returned `[]` for the same object, and an agent reads `null` as "unknown",
+  not "none".
+- Multi-worker goodput reads keep the LogProfile's `logInterval` when the two
+  workers' results are merged (#631). The merged result dropped the field, so the
+  first step of every read window was weighted as one iteration instead of the
+  profile's interval, under-counting the non-warmup training time that feeds the
+  goodput ratio. A single-pod read already carried it, so only `Multi`
+  worker-strategy profiles that set `logInterval` were affected.
+- A Certification sets its `ValidationFailed` condition when a category's
+  Workflow misses its performance thresholds (#600). The condition was defined
+  but never set, so a threshold miss showed only as `Failed` with reason
+  `WorkflowFailed`, the same as a hardware failure or a workload that broke,
+  and telling the two apart meant reading each category's failed-nodes
+  ConfigMap. The condition has reason `ThresholdViolation`, and its message
+  names the categories that missed, with an options suffix that tells apart
+  duplicate entries running as separate Workflows.
+### Changed
+
+- The controller image's runtime base moves to
+  `nvcr.io/nvidia/distroless/static:v4.2.2` (from v4.2.1), and the controller and
+  `nvcrectl` build against the `k8s.io` v0.36.7 libraries, up from v0.36.6
+  (#639, #640).
+
+## [0.13.0] - 2026-11-23
+
 ### Fixed
 
 - A Certification keeps the fabric recorded in
@@ -27,10 +99,6 @@ followed them.
   reached CI as a flake in the AWS GB300 integration cases. A status write lost
   outright rather than to a lagging cache still leaves nothing to keep, so that
   case records no fabric as before (#624).
-
-## [0.13.0] - 2026-11-23
-
-### Fixed
 
 - A Certification is no longer marked `Failed` while its Workflow keeps
   running when Workflow creation for a category runs again after a lost
