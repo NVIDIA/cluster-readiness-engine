@@ -606,8 +606,10 @@ func (r *WorkloadRunReconciler) buildWorkflowSpecWithWarning(
 	// Resolved on the nodes the Workflow will run the job on, as a
 	// Certification resolves it: the primary architecture's nodes with the
 	// GPUs the run requests.
+	gpuRes := platform.ResolveGPUResourceName(gpuResourceName)
+	effectiveGPUs := platform.EffectiveGPURequest(spec.Resources, gpusPerNode, gpuRes)
 	fabric, err := r.resolveWRFabric(ctx, spec, detectedPlatform, gpuArch,
-		fabricNodesForResource(nodes, gpusPerNode, platform.ResolveGPUResourceName(gpuResourceName)))
+		fabricNodesForResource(nodes, effectiveGPUs, gpuRes))
 	if err != nil {
 		return nil, wrBuildNotes{}, err
 	}

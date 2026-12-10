@@ -71,3 +71,63 @@ func TestWithGPURequestDoesNotMutateTheCaller(t *testing.T) {
 func TestWithGPURequestPassesNilThrough(t *testing.T) {
 	require.Nil(t, withGPURequest(nil, 8, DefaultGPUResourceName))
 }
+
+func TestEffectiveGPURequest(t *testing.T) {
+	customRes := corev1.ResourceName("nvidia.com/gpu-custom")
+	tests := []struct {
+		name        string
+		res         *corev1.ResourceRequirements
+		gpusPerNode int32
+		gpuRes      corev1.ResourceName
+		want        int32
+	}{
+		{
+			name:        "nil resources falls back to gpusPerNode",
+			gpusPerNode: 8,
+			gpuRes:      customRes,
+			want:        8,
+		},
+		{
+			name: "memory only falls back to gpusPerNode",
+			res: &corev1.ResourceRequirements{
+				Limits: corev1.ResourceList{corev1.ResourceMemory: resource.MustParse("16Gi")},
+			},
+			gpusPerNode: 4,
+			gpuRes:      customRes,
+			want:        4,
+		},
+		{
+			name: "explicit custom request overrides gpusPerNode",
+			res: &corev1.ResourceRequirements{
+				Requests: corev1.ResourceList{customRes: resource.MustParse("1")},
+				Limits:   corev1.ResourceList{customRes: resource.MustParse("1")},
+			},
+			gpusPerNode: 8,
+			gpuRes:      customRes,
+			want:        1,
+		},
+		{
+			name: "explicit zero overrides gpusPerNode",
+			res: &corev1.ResourceRequirements{
+				Limits: corev1.ResourceList{customRes: resource.MustParse("0")},
+			},
+			gpusPerNode: 8,
+			gpuRes:      customRes,
+			want:        0,
+		},
+		{
+			name: "empty gpuRes defaults to nvidia.com/gpu",
+			res: &corev1.ResourceRequirements{
+				Limits: corev1.ResourceList{DefaultGPUResourceName: resource.MustParse("2")},
+			},
+			gpusPerNode: 8,
+			gpuRes:      "",
+			want:        2,
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			require.Equal(t, tc.want, EffectiveGPURequest(tc.res, tc.gpusPerNode, tc.gpuRes))
+		})
+	}
+}

@@ -6,6 +6,7 @@ package platform
 import (
 	"encoding/json"
 	"fmt"
+	"math"
 	"path"
 	"slices"
 	"strconv"
@@ -142,6 +143,44 @@ func withGPURequest(res *corev1.ResourceRequirements, gpusPerNode int32, gpuReso
 	out.Limits[resName] = qty
 	out.Requests[resName] = qty
 	return out
+}
+
+// EffectiveGPURequest returns the per-node count of gpuResource the worker
+// container will actually request. When res explicitly names gpuResource in
+// limits or requests (including an explicit zero), that explicit value wins
+// over gpusPerNode (matching withGPURequest); when both limits and requests
+// name it, the larger value is returned. Otherwise gpusPerNode is returned.
+func EffectiveGPURequest(res *corev1.ResourceRequirements, gpusPerNode int32, gpuResource corev1.ResourceName) int32 {
+	resName := ResolveGPUResourceName(gpuResource.String())
+	if res != nil {
+		var (
+			found bool
+			best  int64
+		)
+		for _, list := range []corev1.ResourceList{res.Limits, res.Requests} {
+			if q, ok := list[resName]; ok {
+				if n, exact := q.AsInt64(); exact {
+					if !found || n > best {
+						best = n
+					}
+					found = true
+				}
+			}
+		}
+		if found {
+			if best <= 0 {
+				return 0
+			}
+			if best > math.MaxInt32 {
+				return math.MaxInt32
+			}
+			return int32(best)
+		}
+	}
+	if gpusPerNode <= 0 {
+		return 0
+	}
+	return gpusPerNode
 }
 
 // RuntimeConfig holds all parameters needed to build a TrainingRuntime dependency.

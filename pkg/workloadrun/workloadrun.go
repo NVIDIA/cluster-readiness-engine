@@ -755,8 +755,10 @@ func runWorkloadRunRenderDryRun(
 	// is otherwise detected from them.
 	// Resolved on the nodes the Workflow runs the job on, as the WorkloadRun
 	// controller resolves it.
+	gpuRes := platform.ResolveGPUResourceName(derefString(run.Spec.GpuResourceName))
+	effectiveGPUs := platform.EffectiveGPURequest(run.Spec.Resources, gpusPerNode, gpuRes)
 	fabric, err := render.ResolveDryRunFabric(ctx, c, run.Spec.Fabric, effectivePlatform, gpuArch,
-		controller.FabricNodesForResource(nodes, gpusPerNode, platform.ResolveGPUResourceName(derefString(run.Spec.GpuResourceName))), os.Stderr)
+		controller.FabricNodesForResource(nodes, effectiveGPUs, gpuRes), os.Stderr)
 	if err != nil {
 		return err
 	}
