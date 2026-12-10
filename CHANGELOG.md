@@ -24,6 +24,15 @@ followed them.
   PRO 6000 arm. `ATTENTION_BACKEND` for this entry on AWS B300 changes from `flash`
   to `auto`, as on AWS H100 (#628).
 
+### Fixed
+
+- `nvcrectl workloadrun status -o json` writes `"failedNodes": []` when the
+  run recorded no failed node, instead of leaving the key out (#643). An
+  absent key reads as "unknown", not "none", and every other `failedNodes`
+  output already writes `[]`. If the run's failed-nodes ConfigMap cannot be
+  read, holds no failed nodes or cannot be decoded, the command exits with
+  an error instead of reporting no failed nodes.
+
 ## [0.15.0] - 2026-12-07
 
 ### Fixed

@@ -1,0 +1,27 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+
+# A failed run whose failedNodesRef names a ConfigMap that does not exist, as
+# it also looks to a reader without get on configmaps. The command fails
+# rather than print failedNodes as [], which would read as "none failed".
+apiVersion: nvcre.nvidia.com/v1alpha1
+kind: WorkloadRun
+metadata:
+  name: run-failed
+  namespace: default
+spec:
+  image: nvcr.io/nvidia/pytorch:25.01
+  numNodes: 2
+  framework:
+    torch:
+      script: /workspace/train.py
+status:
+  conditions:
+    - type: Failed
+      status: "True"
+      reason: WorkflowFailed
+      message: workflow failed
+      lastTransitionTime: "2026-08-07T01:00:00Z"
+  failedNodesRef:
+    kind: ConfigMap
+    name: run-failed-node-results
