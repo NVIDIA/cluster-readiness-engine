@@ -15,8 +15,23 @@ followed them.
 
 ## [Unreleased]
 
+### Added
+
+- AWS B300 (`p6-b300.48xlarge`) override for `training/nemotron5-8b`: 16
+  `vpc.amazonaws.com/efa` devices per worker, the H100 EFA transport env plus
+  `NCCL_NET_PLUGIN=ofi`, and NGC PyTorch `26.04-py3` pinned by digest on the trainer
+  and both init containers, with the Megatron DDP stream-order guard from the AWS RTX
+  PRO 6000 arm. `ATTENTION_BACKEND` for this entry on AWS B300 changes from `flash`
+  to `auto`, as on AWS H100 (#628).
+
 ### Fixed
 
+- `nvcrectl workloadrun status -o json` writes `"failedNodes": []` when the
+  run recorded no failed node, instead of leaving the key out (#643). An
+  absent key reads as "unknown", not "none", and every other `failedNodes`
+  output already writes `[]`. If the run's failed-nodes ConfigMap cannot be
+  read, holds no failed nodes or cannot be decoded, the command exits with
+  an error instead of reporting no failed nodes.
 - Mistral GB300 entries no longer force `NCCL_DMABUF_ENABLE=0`. The value applied to
   every `metal3://` GB300 site, and on a node without nv_peermem it staged inter-node
   InfiniBand traffic through host memory instead of using GPUDirect RDMA. NCCL keeps
