@@ -1,0 +1,14 @@
+workloadRef: train
+workloadCreated: 1
+pods:
+  - name: retrying-worker
+    created: 0
+    running: true
+worker: retrying-worker
+retryExitCode: 42
+retryReason: Error
+previousLog: "failure before checkpoint restart\n"
+steps:
+  - name: ignore-worker-from-before-current-workload
+    logAvailable: true
+    logRequests: 0

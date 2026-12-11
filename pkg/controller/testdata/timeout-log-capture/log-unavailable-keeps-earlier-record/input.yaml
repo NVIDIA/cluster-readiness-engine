@@ -2,7 +2,8 @@
 # timeout, and the launcher's log cannot be opened. The earlier record is kept
 # rather than replaced by a timeout record with no tail.
 workloadRef: j-workload
-recorded: true
+recorded:
+  podName: recorded-earlier
 pods:
   - name: j-workload-launcher-0-0
     launcher: true
