@@ -6,6 +6,7 @@ package platform
 import (
 	"encoding/json"
 	"fmt"
+	"math"
 	"path"
 	"slices"
 	"strconv"
@@ -15,10 +16,18 @@ import (
 	"k8s.io/apimachinery/pkg/api/resource"
 )
 
-// gpuResourceName is the extended resource a container must request to be given
-// a GPU. A container that does not name it is scheduled without one, however
-// many GPUs the node has.
-const gpuResourceName = corev1.ResourceName("nvidia.com/gpu")
+// DefaultGPUResourceName is the default Kubernetes extended resource a
+// container requests to be given a GPU when spec.gpuResourceName is unset.
+const DefaultGPUResourceName = corev1.ResourceName("nvidia.com/gpu")
+
+// ResolveGPUResourceName returns DefaultGPUResourceName when name is empty,
+// otherwise corev1.ResourceName(name).
+func ResolveGPUResourceName(name string) corev1.ResourceName {
+	if name == "" {
+		return DefaultGPUResourceName
+	}
+	return corev1.ResourceName(name)
+}
 
 // Repeated map keys and literal values used when building the unstructured
 // TrainingRuntime manifests below.
@@ -87,16 +96,19 @@ const (
 // entries, which set their own. NVCRE cannot know what an arbitrary WorkloadRun
 // needs, and 800Gi is satisfiable only on a DGX-sized node, so omitting
 // spec.resources left the pod Pending forever anywhere else. The GPU count is
-// the part NVCRE does know, so it is the only part it fills in.
-func defaultWorkerResources(gpusPerNode int32) map[string]any {
+// the part NVCRE does know, so it is the only part it fills in, under
+// gpuResource (nvidia.com/gpu by default).
+func defaultWorkerResources(gpusPerNode int32, gpuResource corev1.ResourceName) map[string]any {
 	gpuStr := strconv.Itoa(int(gpusPerNode))
+	resName := ResolveGPUResourceName(gpuResource.String()).String()
 	return map[string]any{
-		"limits":   map[string]any{gpuResourceName.String(): gpuStr},
-		"requests": map[string]any{gpuResourceName.String(): gpuStr},
+		"limits":   map[string]any{resName: gpuStr},
+		"requests": map[string]any{resName: gpuStr},
 	}
 }
 
-// withGPURequest returns res with nvidia.com/gpu filled in from gpusPerNode.
+// withGPURequest returns res with gpuResource (nvidia.com/gpu when empty)
+// filled in from gpusPerNode.
 //
 // The user's block used to be taken exactly as written, so a WorkloadRun that
 // set spec.resources to avoid the memory default also lost its GPU request.
@@ -105,16 +117,18 @@ func defaultWorkerResources(gpusPerNode int32) map[string]any {
 // problem rather than a missing GPU.
 //
 // An explicit value is never overwritten, including an explicit zero, so
-// asking for no GPU stays possible. If the user named the resource in either
-// limits or requests, the block is left entirely alone.
-func withGPURequest(res *corev1.ResourceRequirements, gpusPerNode int32) *corev1.ResourceRequirements {
+// asking for no GPU stays possible. If the user named gpuResource in either
+// limits or requests, the block is left entirely alone. When a custom
+// gpuResource is selected, nvidia.com/gpu is not injected.
+func withGPURequest(res *corev1.ResourceRequirements, gpusPerNode int32, gpuResource corev1.ResourceName) *corev1.ResourceRequirements {
 	if res == nil || gpusPerNode <= 0 {
 		return res
 	}
-	if _, ok := res.Limits[gpuResourceName]; ok {
+	resName := ResolveGPUResourceName(gpuResource.String())
+	if _, ok := res.Limits[resName]; ok {
 		return res
 	}
-	if _, ok := res.Requests[gpuResourceName]; ok {
+	if _, ok := res.Requests[resName]; ok {
 		return res
 	}
 
@@ -126,9 +140,65 @@ func withGPURequest(res *corev1.ResourceRequirements, gpusPerNode int32) *corev1
 	if out.Requests == nil {
 		out.Requests = corev1.ResourceList{}
 	}
-	out.Limits[gpuResourceName] = qty
-	out.Requests[gpuResourceName] = qty
+	out.Limits[resName] = qty
+	out.Requests[resName] = qty
 	return out
+}
+
+// wholeQuantityInt64 returns the exact integer value of q when q represents a
+// whole number, including scaled forms such as "1.0" or "1000m" for which
+// q.AsInt64() returns false.
+func wholeQuantityInt64(q resource.Quantity) (int64, bool) {
+	if n, ok := q.AsInt64(); ok {
+		return n, true
+	}
+	mv := q.MilliValue()
+	if mv%1000 != 0 {
+		return 0, false
+	}
+	n := mv / 1000
+	if q.Cmp(*resource.NewQuantity(n, resource.DecimalSI)) != 0 {
+		return 0, false
+	}
+	return n, true
+}
+
+// EffectiveGPURequest returns the per-node count of gpuResource the worker
+// container will actually request. When res explicitly names gpuResource in
+// limits or requests (including an explicit zero), that explicit value wins
+// over gpusPerNode (matching withGPURequest); when both limits and requests
+// name it, the larger value is returned. Otherwise gpusPerNode is returned.
+func EffectiveGPURequest(res *corev1.ResourceRequirements, gpusPerNode int32, gpuResource corev1.ResourceName) int32 {
+	resName := ResolveGPUResourceName(gpuResource.String())
+	if res != nil {
+		var (
+			found bool
+			best  int64
+		)
+		for _, list := range []corev1.ResourceList{res.Limits, res.Requests} {
+			if q, ok := list[resName]; ok {
+				if n, exact := wholeQuantityInt64(q); exact {
+					if !found || n > best {
+						best = n
+					}
+					found = true
+				}
+			}
+		}
+		if found {
+			if best <= 0 {
+				return 0
+			}
+			if best > math.MaxInt32 {
+				return math.MaxInt32
+			}
+			return int32(best)
+		}
+	}
+	if gpusPerNode <= 0 {
+		return 0
+	}
+	return gpusPerNode
 }
 
 // RuntimeConfig holds all parameters needed to build a TrainingRuntime dependency.
@@ -142,6 +212,9 @@ type RuntimeConfig struct {
 	NodesPerJob int32
 	// GpusPerNode is the number of GPUs per node.
 	GpusPerNode int32
+	// GpuResourceName is the Kubernetes extended resource name requested for
+	// GPU devices (defaults to "nvidia.com/gpu" when empty).
+	GpuResourceName string
 	// Env is the merged env vars (base NCCL + user).
 	Env []corev1.EnvVar
 	// Volumes are additional volumes on the workload pods, which on MPI are
@@ -195,10 +268,11 @@ func BuildTorchRuntime(cfg RuntimeConfig) nvcrev1alpha1.DependencySpec {
 		keyEnv:   cfg.Env,
 	}
 
+	gpuRes := ResolveGPUResourceName(cfg.GpuResourceName)
 	if cfg.Resources != nil {
-		container["resources"] = withGPURequest(cfg.Resources, cfg.GpusPerNode)
+		container["resources"] = withGPURequest(cfg.Resources, cfg.GpusPerNode, gpuRes)
 	} else {
-		container["resources"] = defaultWorkerResources(cfg.GpusPerNode)
+		container["resources"] = defaultWorkerResources(cfg.GpusPerNode, gpuRes)
 	}
 
 	// Volume mounts: shared memory + user-provided.
@@ -515,10 +589,11 @@ func BuildMPIRuntime(cfg RuntimeConfig) nvcrev1alpha1.DependencySpec {
 		keyVolumeMounts: workerMounts,
 	}
 
+	gpuRes := ResolveGPUResourceName(cfg.GpuResourceName)
 	if cfg.Resources != nil {
-		workerContainer["resources"] = withGPURequest(cfg.Resources, cfg.GpusPerNode)
+		workerContainer["resources"] = withGPURequest(cfg.Resources, cfg.GpusPerNode, gpuRes)
 	} else {
-		workerContainer["resources"] = defaultWorkerResources(cfg.GpusPerNode)
+		workerContainer["resources"] = defaultWorkerResources(cfg.GpusPerNode, gpuRes)
 	}
 
 	// Launcher init container: fix SSH permissions, and — under KAI, where the

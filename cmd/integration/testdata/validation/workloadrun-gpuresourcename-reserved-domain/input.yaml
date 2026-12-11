@@ -1,0 +1,20 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+
+# The WorkloadRun CRD rejects gpuResourceName under the reserved kubernetes.io
+# domain via its CEL rule.
+apiVersion: nvcre.nvidia.com/v1alpha1
+kind: WorkloadRun
+metadata:
+  name: val-wr-gpuname-reserved
+  namespace: default
+spec:
+  image: nvcr.io/nvidia/pytorch:latest
+  numNodes: 1
+  gpuResourceName: kubernetes.io/gpu
+  framework:
+    exec:
+      command: ["echo"]
+  target:
+    nodeSelector:
+      nvidia.com/gpu.product: NVIDIA-H100-80GB-HBM3

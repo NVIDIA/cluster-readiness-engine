@@ -40,6 +40,23 @@ var (
 	resourceNamePattern = regexp.MustCompile(`^[a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*/[a-zA-Z0-9]([-A-Za-z0-9_.]{0,61}[a-zA-Z0-9])?$`)
 )
 
+// ValidateExtendedResourceName checks that name is a valid Kubernetes extended
+// resource name (<domain>/<name>, at most 253 chars) and does not use the
+// reserved kubernetes.io or k8s.io domains. It mirrors the CRD OpenAPI Pattern
+// and CEL rules for offline CLI validation.
+func ValidateExtendedResourceName(field, name string) error {
+	if len(name) > maxNetworkNameLen || !resourceNamePattern.MatchString(name) {
+		return fmt.Errorf("%s %q must be a fully qualified extended"+
+			" resource name (<domain>/<name>)", field, name)
+	}
+	if strings.Contains(name, "kubernetes.io/") || strings.HasPrefix(name, "k8s.io/") ||
+		strings.Contains(name, ".k8s.io/") {
+		return fmt.Errorf("%s %q must not use the reserved"+
+			" kubernetes.io or k8s.io domains", field, name)
+	}
+	return nil
+}
+
 // ValidateNetworkAttachments checks a networkAttachments list against the
 // same rules the CRD enforces per entry and on the list length. The
 // cross-field exclusions live with the owning spec, since they read sibling
@@ -58,14 +75,8 @@ func ValidateNetworkAttachments(atts []nvcrev1alpha1.NetworkAttachment) error {
 		if len(name) > maxNetworkNameLen {
 			return fmt.Errorf("networkAttachments[%d].network name must be at most %d characters", i, maxNetworkNameLen)
 		}
-		if len(a.ResourceName) > maxNetworkNameLen || !resourceNamePattern.MatchString(a.ResourceName) {
-			return fmt.Errorf("networkAttachments[%d].resourceName %q must be a fully qualified extended"+
-				" resource name (<domain>/<name>)", i, a.ResourceName)
-		}
-		if strings.Contains(a.ResourceName, "kubernetes.io/") || strings.HasPrefix(a.ResourceName, "k8s.io/") ||
-			strings.Contains(a.ResourceName, ".k8s.io/") {
-			return fmt.Errorf("networkAttachments[%d].resourceName %q must not use the reserved"+
-				" kubernetes.io or k8s.io domains", i, a.ResourceName)
+		if err := ValidateExtendedResourceName(fmt.Sprintf("networkAttachments[%d].resourceName", i), a.ResourceName); err != nil {
+			return err
 		}
 	}
 	return nil

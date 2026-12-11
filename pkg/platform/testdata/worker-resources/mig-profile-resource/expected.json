@@ -1,0 +1,8 @@
+{
+  "limits": {
+    "nvidia.com/mig-1g.10gb": "1"
+  },
+  "requests": {
+    "nvidia.com/mig-1g.10gb": "1"
+  }
+}
