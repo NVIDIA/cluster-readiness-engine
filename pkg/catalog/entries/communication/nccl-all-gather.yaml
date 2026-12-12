@@ -257,7 +257,7 @@ overrides:
     platform:
       equals: aws
     gpuArchitecture:
-      notIn: [gb200, gb300, b300, rtxpro6000]
+      notIn: [gb200, gb300, b300, rtxpro6000, vr200]
   dependencies:
 {{ lib "deps/aws-efa-runtime-patch-comm.yaml" . | indent 2 }}
   jobTemplate:
@@ -413,10 +413,10 @@ overrides:
 {{ lib "nccl/togetherai-ib-env.yaml" . | toMpiArgs | indent 12 }}
             - /usr/local/bin/all_gather_perf_mpi
 {{ lib "nccl/nccl-perf-args.yaml" . | indent 12 }}
-# --- GB200/GB300 (ComputeDomain + DRA) ---
+# --- GB200/GB300/VR200 (ComputeDomain + DRA) ---
 - when:
     gpuArchitecture:
-      in: [gb200, gb300]
+      in: [gb200, gb300, vr200]
   dependencies:
 {{ lib "deps/gb200-compute-domain-and-dra-comm.yaml" . | indent 2 }}
   jobTemplate:
@@ -601,7 +601,7 @@ overrides:
 {{ lib "nccl/forge-ib-env.yaml" . | toMpiArgs | indent 12 }}
             - /usr/local/bin/all_gather_perf_mpi
 {{ lib "nccl/nccl-perf-args.yaml" . | indent 12 }}
-# --- On-prem + GB200/GB300 (generic NVL72 bare metal; ADR-075) ---
+# --- On-prem + GB200/GB300/VR200 (generic NVL72 bare metal; ADR-075) ---
 # Appended last so its trainer.args replacement wins over the GB200/GB300
 # ComputeDomain block above. Portable IB tuning without HCA pinning (NCCL
 # auto-detects HCAs) plus arm64/GPU taint tolerations; the NIC resource is
@@ -610,7 +610,7 @@ overrides:
     platform:
       equals: onprem
     gpuArchitecture:
-      in: [gb200, gb300]
+      in: [gb200, gb300, vr200]
   dependencies:
 {{ lib "deps/onprem-gb200-gb300-runtime-patch-comm.yaml" . | indent 2 }}
 {{ lib "deps/onprem-gb200-gb300-launcher-toleration.yaml" . | indent 2 }}

@@ -52,6 +52,12 @@ defaults:
   gb300:
     gpusPerNode: 4
     mlnxPerNode: 8
+  vr200:
+    # Vera Rubin NVL72 tray. Cross-node collectives run over NVLink through a
+    # ComputeDomain, as on GB200/GB300, so no NIC is requested by default; a
+    # site whose fabric needs one sets mlnxPerNode explicitly.
+    gpusPerNode: 4
+    mlnxPerNode: 0
   rtxpro6000:
     # GCP G4 and Akamai VM shapes vary in GPU count. Eight GPUs is the
     # architecture default; smaller nodes must set gpusPerNode explicitly

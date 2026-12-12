@@ -17,6 +17,13 @@ followed them.
 
 ### Added
 
+- VR200 (Vera Rubin NVL72) is a recognised GPU architecture. `gpu-defaults.yaml`
+  sizes it at four GPUs per node and no NIC, `DefaultEnableMNNVL` returns true for
+  it, and it joins GB200/GB300 in the ComputeDomain, clique topology-key and on-prem
+  NVL72 blocks of every NCCL and Nemotron entry and of the WorkloadRun overrides.
+  Without the ComputeDomain the pod gets no IMEX channel, NCCL reports `MNNVL 0` and
+  cross-node collectives fall back to TCP; measured on a two-node tray, all-reduce
+  went from 0.58 GB/s to 1030 GB/s once the architecture resolved.
 - AWS B300 (`p6-b300.48xlarge`) override for `training/nemotron5-8b`: 16
   `vpc.amazonaws.com/efa` devices per worker, the H100 EFA transport env plus
   `NCCL_NET_PLUGIN=ofi`, and NGC PyTorch `26.04-py3` pinned by digest on the trainer
@@ -26,6 +33,9 @@ followed them.
 
 ### Fixed
 
+- `NVIDIA-VR-NVL72`, the name driver 620.70.06 and later report, parsed to the
+  architecture `vr`, because the first segment of that product name names no
+  architecture — the same shape as RTX PRO 6000. It now parses to `vr200`.
 - `nvcrectl workloadrun status -o json` writes `"failedNodes": []` when the
   run recorded no failed node, instead of leaving the key out (#643). An
   absent key reads as "unknown", not "none", and every other `failedNodes`

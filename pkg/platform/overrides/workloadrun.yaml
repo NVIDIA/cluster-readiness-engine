@@ -5,10 +5,10 @@
 # Uses the same _lib/ fragments as catalog entries.
 # Template variables: .EntryName, .NodesPerJob, .GpusPerNode, .EnableMNNVL, .FrameworkType
 
-# --- GB200/GB300 (ComputeDomain + DRA) ---
+# --- GB200/GB300/VR200 (ComputeDomain + DRA) ---
 - when:
     gpuArchitecture:
-      in: [gb200, gb300]
+      in: [gb200, gb300, vr200]
   dependencies:
 {{ lib "deps/gb200-compute-domain-and-dra-torch.yaml" . | indent 2 }}
 
