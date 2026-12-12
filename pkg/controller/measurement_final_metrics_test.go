@@ -218,6 +218,7 @@ func testFinalBandwidthMetricsStatusWriteFailure(t *testing.T) {
 			JobRef: corev1.TypedLocalObjectReference{Name: job}, TestType: finalMetricNCCLTest,
 		},
 	}
+	cleanupMeasurementBandwidthMetrics(ns, name)
 	recordNCCLBandwidthMetrics(ns, name, job, workflow, finalMetricNCCLTest, "1024", 1, 2)
 	defer cleanupMeasurementBandwidthMetrics(ns, name)
 	c := builder.WithObjects(m).WithStatusSubresource(m).Build()
