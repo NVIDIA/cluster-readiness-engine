@@ -59,6 +59,19 @@ followed them.
   `NCCL_DMABUF_ENABLE=0` in `categories[].options.env` or the WorkloadRun's
   `spec.env` (#661)
 
+### Security
+
+- Built with Go 1.27.5, which fixes six standard library advisories the manager
+  and `nvcrectl` reach: GO-2026-7037 and GO-2026-7039 (allocation and memory
+  pinning in media type and `Content-Disposition` parsing), GO-2026-7038
+  (memory consumption from unused `encoding/json` decode errors), GO-2026-7049
+  (an HTTPS proxy HTTP/2 connection pooled under the target authority),
+  GO-2026-7051 (CPU consumption in IDNA processing) and GO-2026-7052 (CPU usage
+  in `ReverseProxy` when forwarding many trailers).
+- `golang.org/x/net` moves to v0.65.0, which fixes GO-2026-7051 in the module
+  copy of the same code. Pod log streaming reaches it through
+  `rest.Request.Stream`, so the toolchain bump alone did not clear it.
+
 ## [0.15.0] - 2026-12-07
 
 ### Fixed
