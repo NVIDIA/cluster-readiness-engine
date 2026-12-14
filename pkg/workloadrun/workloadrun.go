@@ -360,13 +360,21 @@ func BuildWorkflowSpecForFabric(
 		})
 	}
 
+	gpuResourceName := derefString(spec.GpuResourceName)
+	gpuRes := platform.ResolveGPUResourceName(gpuResourceName)
+	effectiveGPUs := platform.EffectiveGPURequest(spec.Resources, gpusPerNode, gpuRes)
+	procPerNode := effectiveGPUs
+	if procPerNode <= 0 {
+		procPerNode = gpusPerNode
+	}
+
 	// Build runtime dependency.
 	rtCfg := platform.RuntimeConfig{
 		EntryName:       run.Name,
 		Image:           spec.Image,
 		NodesPerJob:     controller.NodesPerJobForScale(spec.Orchestration, spec.NumNodes),
-		GpusPerNode:     gpusPerNode,
-		GpuResourceName: derefString(spec.GpuResourceName),
+		GpusPerNode:     procPerNode,
+		GpuResourceName: gpuResourceName,
 		Env:             mergedEnv,
 		Volumes:         volumes,
 		VolumeMounts:    volumeMounts,
@@ -396,7 +404,7 @@ func BuildWorkflowSpecForFabric(
 	}
 
 	// Build JobTemplate.
-	jobTemplate := buildCLIJobTemplate(run, frameworkType, gpusPerNode, mergedEnv)
+	jobTemplate := buildCLIJobTemplate(run, frameworkType, procPerNode, mergedEnv)
 
 	// Build OrchestrationSpec.
 	orch := &nvcrev1alpha1.OrchestrationSpec{
@@ -432,7 +440,8 @@ func BuildWorkflowSpecForFabric(
 	overrideCfg := platform.OverrideConfig{
 		EntryName:       run.Name,
 		NodesPerJob:     controller.NodesPerJobForScale(spec.Orchestration, spec.NumNodes),
-		GpusPerNode:     gpusPerNode,
+		GpusPerNode:     procPerNode,
+		GpuResourceName: gpuResourceName,
 		MlnxPerNode:     mlnxPerNode,
 		NicResourceName: derefString(spec.NicResourceName),
 		Fabric:          fabric.Surfaced(),
@@ -524,6 +533,7 @@ func applyPlatformMPIArgsForFabric(
 		EntryName:       run.Name,
 		NodesPerJob:     controller.NodesPerJobForScale(run.Spec.Orchestration, run.Spec.NumNodes),
 		GpusPerNode:     gpusPerNode,
+		GpuResourceName: derefString(run.Spec.GpuResourceName),
 		MlnxPerNode:     mlnxPerNode,
 		NicResourceName: derefString(run.Spec.NicResourceName),
 		Fabric:          fabric.Surfaced(),

@@ -1,4 +1,4 @@
-# ADR-111: Custom GPU Extended Resource Name on WorkloadRun (`spec.gpuResourceName`)
+# ADR-112: Custom GPU Extended Resource Name on WorkloadRun (`spec.gpuResourceName`)
 
 > **Status:** Accepted
 
@@ -28,7 +28,8 @@ Add an optional `spec.gpuResourceName` field (`*string`) to `WorkloadRunSpec`, d
   - When `spec.resources` is non-nil, `withGPURequest` leaves the block untouched if the resolved GPU resource is already present in `requests` or `limits` (including an explicit `0`); otherwise it deep-copies the block and sets the resolved GPU resource to `gpusPerNode` in both `requests` and `limits`.
   - Applies uniformly to `BuildTorchRuntime`, `BuildMPIRuntime`, and `BuildExecRuntime`.
 - **Shared validation (`pkg/platform/network_attachments.go`)**: Extract `ValidateExtendedResourceName(field, name string) error` and reuse it for `networkAttachments[].resourceName` and offline `WorkloadRun` `gpuResourceName` validation in `pkg/workloadrun/workloadrun.go`.
-- **Controller and CLI wiring**: Pass `spec.GpuResourceName` into `platform.RuntimeConfig` in both `pkg/controller/workloadrun_controller.go` and `pkg/workloadrun/workloadrun.go`. Extract `filterNodesByResourceCapacity` in `pkg/controller/workflow_detect.go` and `fabricNodesForResource` in `pkg/controller/fabric_detect.go` so `WorkloadRunReconciler` filters `fabricNodes` by the resolved GPU resource name.
+- **Platform overrides (`pkg/platform/overrides.go`, `pkg/catalog/entries/_lib/deps/aws-rtxpro6000-efa-resources.yaml`)**: Add `GpuResourceName string` to `OverrideConfig` (and `catalog.templateData` so catalog entries continue to render `nvidia.com/gpu`) and render the resolved GPU resource name in `aws-rtxpro6000-efa-resources.yaml` instead of hardcoding `nvidia.com/gpu`.
+- **Controller and CLI wiring**: Pass `spec.GpuResourceName` into `platform.RuntimeConfig` and `platform.OverrideConfig` in both `pkg/controller/workloadrun_controller.go` and `pkg/workloadrun/workloadrun.go`. Derive the effective per-node GPU count from `platform.EffectiveGPURequest(spec.Resources, gpusPerNode, gpuRes)` so rank counts (`numProcPerNode`, `mpirun -N`), platform overrides, and `fabricNodesForResource` all agree with an explicit `spec.resources` override (falling back to `gpusPerNode` for rank count when the explicit GPU request is `0`). For custom GPU resources, `WorkloadRunReconciler` also runs `filterNodesByResourceCapacity` before creating the `Workflow`, failing with a clear message if no node satisfies the request or excluding under-capacity nodes from the generated `Workflow` target (with an `InsufficientGPUCapacity` Warning event) so `Pinned` placement never assigns a job to an under-capacity host.
 - **Docs**: Document `gpuResourceName` in `docs/api-reference/workloadrun.md`.
 
 ## Rationale
@@ -39,9 +40,9 @@ This also lets users omit `spec.resources` completely when they only need `<gpuR
 
 ## Consequences
 
-- Existing `WorkloadRun` manifests that omit `spec.gpuResourceName` render identically to before.
-- `WorkloadRun` workloads targeting custom GPU extended resources or MIG profiles schedule cleanly without setting `nvidia.com/gpu: 0`.
-- At the `Workflow` tier, `workloadGPUsPerNode` only inspects `nvidia.com/gpu`, so for a custom `gpuResourceName` it returns `0` and skips pre-partition GPU capacity exclusion; the Kubernetes scheduler enforces binding against the requested extended resource directly.
+- Existing `WorkloadRun` manifests that omit `spec.gpuResourceName` and do not override `nvidia.com/gpu` in `spec.resources` render identically to before. When `spec.resources` explicitly sets `nvidia.com/gpu` to a count different from `gpusPerNode`, fabric capacity filtering and rank counts now follow that effective request rather than the higher `gpusPerNode`.
+- `WorkloadRun` workloads targeting custom GPU extended resources or MIG profiles schedule cleanly without setting `nvidia.com/gpu: 0`, including on AWS RTX PRO 6000.
+- Under-capacity nodes for a custom `gpuResourceName` are filtered out in `WorkloadRunReconciler` before `Workflow` creation so default `Pinned` placement never strands a group on a host with too few devices.
 - `Certification` catalog entries are unaffected; custom GPU resource support for `Certification` remains a separate concern.
 
 ## Alternatives Considered

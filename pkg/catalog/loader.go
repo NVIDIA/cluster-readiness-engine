@@ -147,6 +147,10 @@ type TemplateData struct {
 	// Templates use: {{ .GpusPerNode }}
 	GpusPerNode int32
 
+	// GpuResourceName is the Kubernetes extended resource name for GPU devices.
+	// Empty for catalog entries, so shared _lib/ fragments default to "nvidia.com/gpu".
+	GpuResourceName string
+
 	// MlnxPerNode is the Mellanox NIC count per node for IB/RoCE platforms.
 	// 0 means omit nvidia.com/mlnxnics: templates use
 	// {{- if gt (int .MlnxPerNode) 0 }} around the request (and, on OCI, the

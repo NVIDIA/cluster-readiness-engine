@@ -38,7 +38,10 @@ type OverrideConfig struct {
 	EntryName   string
 	NodesPerJob int32
 	GpusPerNode int32
-	MlnxPerNode int32
+	// GpuResourceName is the Kubernetes extended resource name for GPU devices
+	// (defaults to "nvidia.com/gpu" in templates when empty).
+	GpuResourceName string `json:",omitempty"`
+	MlnxPerNode     int32
 
 	// NicResourceName is the extended resource name of the RDMA NIC devices
 	// for the on-prem GB200/GB300 and HGX B200/B300 overrides. Empty means the override omits
