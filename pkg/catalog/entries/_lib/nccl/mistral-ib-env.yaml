@@ -1,6 +1,13 @@
 # SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 # SPDX-License-Identifier: Apache-2.0
 
+# NCCL_DMABUF_ENABLE is deliberately not set: NCCL defaults it to 1 and disables
+# DMA-BUF by itself on a node that reports it unsupported. Forced to 0 on a node
+# without nv_peermem, it staged inter-node traffic through host memory instead of
+# using GPUDirect RDMA. A node whose DMA-BUF registration fails at run time, as OCI
+# GB300 did with error 524, needs NCCL_DMABUF_ENABLE=0 set on the run, in the
+# Certification's categories[].options.env or the WorkloadRun's spec.env.
+
 - name: NCCL_DEBUG
   value: INFO
 - name: NCCL_MNNVL_ENABLE
@@ -19,5 +26,3 @@
   value: "^ds12"
 - name: CUDA_CACHE_DISABLE
   value: "1"
-- name: NCCL_DMABUF_ENABLE
-  value: "0"

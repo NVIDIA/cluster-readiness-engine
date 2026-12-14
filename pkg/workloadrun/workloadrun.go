@@ -1925,10 +1925,53 @@ func buildNodeResults(wf *nvcrev1alpha1.Workflow, failedNodes []nvcrev1alpha1.Fa
 
 // WorkloadRunStatusOutput is the JSON output for nvcrectl workloadrun status.
 type WorkloadRunStatusOutput struct {
-	Name        string   `json:"name"`
-	Namespace   string   `json:"namespace"`
-	Status      string   `json:"status"`
-	FailedNodes []string `json:"failedNodes,omitempty"`
+	Name      string `json:"name"`
+	Namespace string `json:"namespace"`
+	Status    string `json:"status"`
+	// FailedNodes is always written, as [] when the run recorded no failed
+	// node: an absent key reads as "unknown" to a caller, not "none".
+	FailedNodes []string `json:"failedNodes"`
+}
+
+// workloadRunStatusPhase is the one-word status that workloadrun status prints.
+// It checks Succeeded and Failed before InProgress, unlike workloadRunPhase,
+// so a finished run never reads as InProgress here.
+func workloadRunStatusPhase(run *nvcrev1alpha1.WorkloadRun) string {
+	switch {
+	case controller.CondIsTrue(run.Status.Conditions, nvcrev1alpha1.WorkloadRunSucceeded):
+		return "Succeeded"
+	case controller.CondIsTrue(run.Status.Conditions, nvcrev1alpha1.WorkloadRunFailed):
+		return "Failed"
+	case controller.CondIsTrue(run.Status.Conditions, nvcrev1alpha1.WorkloadRunInProgress):
+		return "InProgress"
+	}
+	return "Pending"
+}
+
+// workloadRunStatus builds the JSON output of workloadrun status. It is separate
+// from the command so a test can check the exact bytes the command writes. A
+// failedNodesRef that cannot be read or decoded is an error, so failedNodes is
+// [] only when the run recorded no failed node.
+func workloadRunStatus(
+	ctx context.Context, c client.Client, run *nvcrev1alpha1.WorkloadRun,
+) (WorkloadRunStatusOutput, error) {
+	failed, err := report.ReadFailedNodesFromRef(ctx, c, run.Namespace, run.Status.FailedNodesRef)
+	if err != nil {
+		return WorkloadRunStatusOutput{}, err
+	}
+	return WorkloadRunStatusOutput{
+		Name:        run.Name,
+		Namespace:   run.Namespace,
+		Status:      workloadRunStatusPhase(run),
+		FailedNodes: noderesults.FailedNodeNames(failed),
+	}, nil
+}
+
+// writeWorkloadRunStatusJSON writes out the way workloadrun status -o json does.
+func writeWorkloadRunStatusJSON(w io.Writer, out WorkloadRunStatusOutput) error {
+	enc := json.NewEncoder(w)
+	enc.SetIndent("", "  ")
+	return enc.Encode(out)
 }
 
 func newWorkloadRunStatusCommand() *cobra.Command {
@@ -1960,29 +2003,15 @@ func newWorkloadRunStatusCommand() *cobra.Command {
 				return fmt.Errorf("get workloadrun: %w", err)
 			}
 
-			status := "Pending"
-			switch {
-			case controller.CondIsTrue(run.Status.Conditions, nvcrev1alpha1.WorkloadRunSucceeded):
-				status = "Succeeded"
-			case controller.CondIsTrue(run.Status.Conditions, nvcrev1alpha1.WorkloadRunFailed):
-				status = "Failed"
-			case controller.CondIsTrue(run.Status.Conditions, nvcrev1alpha1.WorkloadRunInProgress):
-				status = "InProgress"
-			}
-
 			if output == outputJSON {
-				out := WorkloadRunStatusOutput{
-					Name:        run.Name,
-					Namespace:   run.Namespace,
-					Status:      status,
-					FailedNodes: noderesults.FailedNodeNames(report.FailedNodesFromRef(ctx, c, run.Namespace, run.Status.FailedNodesRef)),
+				out, err := workloadRunStatus(ctx, c, &run)
+				if err != nil {
+					return err
 				}
-				enc := json.NewEncoder(os.Stdout)
-				enc.SetIndent("", "  ")
-				return enc.Encode(out)
+				return writeWorkloadRunStatusJSON(os.Stdout, out)
 			}
 
-			fmt.Println(status)
+			fmt.Println(workloadRunStatusPhase(&run))
 			return nil
 		},
 	}

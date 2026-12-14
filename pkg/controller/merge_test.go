@@ -63,10 +63,6 @@ func TestMergeFailedNodes(t *testing.T) {
 				Name: fn.Name, Reason: string(fn.Reason), Message: fn.Message,
 			})
 		}
-		// Handle nil result for empty output
-		if output.Result == nil {
-			output.Result = []string{}
-		}
 		data, err := json.MarshalIndent(output, "", "  ")
 		if err != nil {
 			return err

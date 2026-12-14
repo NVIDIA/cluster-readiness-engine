@@ -659,12 +659,10 @@ overrides:
             - name: NCCL_SOCKET_IFNAME
               value: eth0
 # --- Opt-in host RDMA device access (rdmaDeviceAccess: hostPath; ADR-088) ---
-# Renders nothing unless the option is set. Last in the list so the privileged
-# flag and the /dev/infiniband mount survive every platform patch above.
+# Renders nothing unless the option is set.
 {{ lib "overrides/hostpath-rdma.yaml" . }}
 # --- AWS + GB300 (EFA) ---
-# Kept last in the list so that adding it shifted no existing override's index
-# in the applied-overrides record. It still follows the GB200/GB300 base block.
+# Follows the GB200/GB300 base block.
 # Matched on fabric efa (ADR-110): requests the EFA devices in place of the RoCE
 # claim. The pytorch image's aws-ofi-nccl plugin is the transport here, so the
 # plugin strip above is RoCE only. NCCL_MNNVL_ENABLE, NVLS and CUMEM already come
@@ -685,3 +683,24 @@ overrides:
           trainer:
             env:
 {{ lib "nccl/aws-efa-transport-env.yaml" . | indent 12 }}
+# --- AWS + B300 (p6-b300.48xlarge EFA; dedicated training image) ---
+- when:
+    platform:
+      equals: aws
+    gpuArchitecture:
+      equals: b300
+  dependencies:
+{{ lib "deps/aws-b300-efa-resources-training.yaml" . | indent 2 }}
+{{ lib "deps/aws-b300-training-image.yaml" . | indent 2 }}
+  jobTemplate:
+    spec:
+      workload:
+        trainJob:
+          trainer:
+            image: nvcr.io/nvidia/pytorch:26.04-py3@sha256:be06a21bd95a46bce1a5cfc0576051a40209f328440edaa2ba5cd35abf85ca1a
+            env:
+{{ lib "nccl/aws-h100-efa-training-env.yaml" . | indent 12 }}
+            - name: NCCL_NET_PLUGIN
+              value: ofi
+            - name: ATTENTION_BACKEND
+              value: auto

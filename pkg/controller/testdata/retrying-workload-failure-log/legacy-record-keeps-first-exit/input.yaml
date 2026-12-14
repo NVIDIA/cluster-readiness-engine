@@ -1,0 +1,23 @@
+workloadRef: train
+workloadCreated: 1
+recorded:
+  podName: retrying-worker
+  nodeName: node-retrying-worker
+  exitCode: 42
+  reason: Error
+pods:
+  - name: retrying-worker
+    created: 2
+    running: true
+worker: retrying-worker
+retryExitCode: 42
+retryReason: Error
+previousLog: "unattributed output\n"
+steps:
+  - name: previous-log-is-readable
+    logAvailable: true
+    logRequests: 0
+  - name: workload-fails
+    trainCondition: Failed
+    logAvailable: true
+    logRequests: 0

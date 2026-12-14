@@ -1,0 +1,15 @@
+workloadRef: train
+workloadCreated: 1
+pods:
+  - name: retrying-worker
+    created: 2
+    running: true
+    disruptionTarget: true
+worker: retrying-worker
+retryExitCode: 137
+retryReason: Error
+previousLog: "worker evicted\n"
+steps:
+  - name: ignore-disrupted-worker
+    logAvailable: true
+    logRequests: 0

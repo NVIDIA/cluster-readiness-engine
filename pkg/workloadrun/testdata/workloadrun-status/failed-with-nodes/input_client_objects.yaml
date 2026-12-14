@@ -1,0 +1,44 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+
+# A failed run whose failedNodesRef resolves to two nodes. failedNodes lists
+# their names. InProgress is also true, to pin that Failed wins over it.
+apiVersion: nvcre.nvidia.com/v1alpha1
+kind: WorkloadRun
+metadata:
+  name: run-failed
+  namespace: default
+spec:
+  image: nvcr.io/nvidia/pytorch:25.01
+  numNodes: 2
+  framework:
+    torch:
+      script: /workspace/train.py
+status:
+  conditions:
+    - type: Failed
+      status: "True"
+      reason: WorkflowFailed
+      message: workflow failed
+      lastTransitionTime: "2026-08-07T01:00:00Z"
+    - type: InProgress
+      status: "True"
+      reason: WorkflowRunning
+      message: workflow running
+      lastTransitionTime: "2026-08-07T00:00:00Z"
+  failedNodesRef:
+    kind: ConfigMap
+    name: run-failed-node-results
+---
+# The gzip payload holds the two entries the run's failedNodesRef resolves to:
+#   [{"name":"gpu-node-01","reason":"HardwareFailureDetected",
+#     "message":"CEL expression evaluated to true for node gpu-node-01"},
+#    {"name":"gpu-node-02","reason":"WorkloadFailed",
+#     "message":"Job exceeded timeoutPerJob"}]
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: run-failed-node-results
+  namespace: default
+binaryData:
+  failed-nodes.json.gz: H4sIAHiC0moC/22OPQ/CMAxE/4qVuZWAkZUPIcTAxoAYTHNUFUlcuQkgof53EiYQrOc7v3d8msAeZk6m7VMdxKKeTE1FRsGDhHLYsNo7K9bcuaRYIqKJsKXkMQzcvueL1Y7w6DUnnQTCjV3iXKMoFDWBLqJU/tMnaKzon8Hs2+AgenXCthj8gLdyzuAGsAXWeUiKe2iOzXh6AcwZVXvgAAAA

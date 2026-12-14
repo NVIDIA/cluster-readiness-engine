@@ -1,0 +1,28 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+
+# A run whose Succeeded and InProgress conditions are both true. Succeeded
+# wins, so a finished run never reads as InProgress, and failedNodes is [].
+apiVersion: nvcre.nvidia.com/v1alpha1
+kind: WorkloadRun
+metadata:
+  name: run-done
+  namespace: default
+spec:
+  image: nvcr.io/nvidia/pytorch:25.01
+  numNodes: 2
+  framework:
+    torch:
+      script: /workspace/train.py
+status:
+  conditions:
+    - type: Succeeded
+      status: "True"
+      reason: WorkflowSucceeded
+      message: workflow succeeded
+      lastTransitionTime: "2026-08-07T01:00:00Z"
+    - type: InProgress
+      status: "True"
+      reason: WorkflowRunning
+      message: workflow running
+      lastTransitionTime: "2026-08-07T00:00:00Z"

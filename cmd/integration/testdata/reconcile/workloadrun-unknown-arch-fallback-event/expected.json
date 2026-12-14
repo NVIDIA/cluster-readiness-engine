@@ -1203,10 +1203,6 @@
                                       {
                                         "name": "CUDA_CACHE_DISABLE",
                                         "value": "1"
-                                      },
-                                      {
-                                        "name": "NCCL_DMABUF_ENABLE",
-                                        "value": "0"
                                       }
                                     ],
                                     "name": "node",
@@ -1296,10 +1292,6 @@
                       {
                         "name": "CUDA_CACHE_DISABLE",
                         "value": "1"
-                      },
-                      {
-                        "name": "NCCL_DMABUF_ENABLE",
-                        "value": "0"
                       }
                     ]
                   }

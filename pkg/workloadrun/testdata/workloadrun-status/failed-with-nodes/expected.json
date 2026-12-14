@@ -1,0 +1,9 @@
+{
+  "name": "run-failed",
+  "namespace": "default",
+  "status": "Failed",
+  "failedNodes": [
+    "gpu-node-01",
+    "gpu-node-02"
+  ]
+}
