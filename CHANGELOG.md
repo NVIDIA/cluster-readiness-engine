@@ -15,6 +15,8 @@ followed them.
 
 ## [Unreleased]
 
+## [0.16.0] - 2026-12-14
+
 ### Added
 
 - VR200 (Vera Rubin NVL72) is a recognised GPU architecture. `gpu-defaults.yaml`
@@ -39,6 +41,14 @@ followed them.
 
 ### Fixed
 
+- A retrying worker's failure evidence survives the retry (#649). The controller
+  captures the first observed non-zero previous termination of a non-MPI worker
+  while its TrainJob is still running, so the exit code and the log marker stay in
+  the report when Kubernetes removes the worker after the retry limit. A successful
+  retry or a checkpoint restart clears the early observation.
+  `Job.status.failureLog` gains an optional `containerID` naming the terminated
+  container instance; log recovery completes an existing record only while that ID
+  still matches, so one pod's tail cannot be attributed to another's failure.
 - `NVIDIA-VR-NVL72`, the name driver 620.70.06 and later report, parsed to the
   architecture `vr`, because the first segment of that product name names no
   architecture — the same shape as RTX PRO 6000. It now parses to `vr200`.
@@ -1222,6 +1232,10 @@ failed node with a reason.
 - Certification and WorkloadRun specs are immutable after creation (#240)
 - `spec.env` is passed to MPI containers instead of silently dropped (#230)
 
+[0.16.0]: https://github.com/NVIDIA/cluster-readiness-engine/releases/tag/v0.16.0
+[0.15.0]: https://github.com/NVIDIA/cluster-readiness-engine/releases/tag/v0.15.0
+[0.14.0]: https://github.com/NVIDIA/cluster-readiness-engine/releases/tag/v0.14.0
+[0.13.0]: https://github.com/NVIDIA/cluster-readiness-engine/releases/tag/v0.13.0
 [0.12.0]: https://github.com/NVIDIA/cluster-readiness-engine/releases/tag/v0.12.0
 [0.11.0]: https://github.com/NVIDIA/cluster-readiness-engine/releases/tag/v0.11.0
 [0.10.0]: https://github.com/NVIDIA/cluster-readiness-engine/releases/tag/v0.10.0
