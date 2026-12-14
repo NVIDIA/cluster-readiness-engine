@@ -339,10 +339,10 @@ overrides:
             - name: RECOMPUTE_ARGS
               value: "--recompute-granularity full --recompute-method block --recompute-num-layers 32"
 {{ end }}
-# --- GB200/GB300/VR200 (ComputeDomain + DRA) ---
+# --- GB200/GB300/Vera Rubin NVL72 (ComputeDomain + DRA) ---
 - when:
     gpuArchitecture:
-      in: [gb200, gb300, vr200]
+      in: [gb200, gb300, vera-rubin-nvl72]
   dependencies:
 {{ lib "deps/gb200-compute-domain-and-dra-torch.yaml" . | indent 2 }}
   orchestration:
@@ -562,7 +562,7 @@ overrides:
       equals: gb300
   dependencies:
 {{ lib "deps/mistral-gb300-ib-runtime-patch-training.yaml" . | indent 2 }}
-# --- On-prem + GB200/GB300/VR200 (generic NVL72 bare metal; ADR-075) ---
+# --- On-prem + GB200/GB300/Vera Rubin NVL72 (generic NVL72 bare metal; ADR-075) ---
 # The runtime patch carries the portable IB env (torchrun inherits the
 # container env directly), arm64/GPU taint tolerations, and the optional NIC
 # resource block (injected only when nicResourceName is set, count from
@@ -571,7 +571,7 @@ overrides:
     platform:
       equals: onprem
     gpuArchitecture:
-      in: [gb200, gb300, vr200]
+      in: [gb200, gb300, vera-rubin-nvl72]
   dependencies:
 {{ lib "deps/onprem-gb200-gb300-runtime-patch-training.yaml" . | indent 2 }}
 # --- On-prem + x86 HGX B200/B300 (ADR-094) ---

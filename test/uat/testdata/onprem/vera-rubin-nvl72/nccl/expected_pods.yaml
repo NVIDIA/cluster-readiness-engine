@@ -7,35 +7,35 @@ metadata:
     jobset.sigs.k8s.io/job-global-index: "1"
     jobset.sigs.k8s.io/job-group-index: "1"
     jobset.sigs.k8s.io/job-index: "0"
-    jobset.sigs.k8s.io/jobset-name: onprem-vr200-nccl-communi-80613-job-workload
+    jobset.sigs.k8s.io/jobset-name: onprem-vera-rubin-nvl72-n-1d291-job-workload
     jobset.sigs.k8s.io/replicatedjob-name: launcher
     jobset.sigs.k8s.io/replicatedjob-replicas: "1"
     jobset.sigs.k8s.io/restart-attempt: "0"
   finalizers:
   - batch.kubernetes.io/job-tracking
-  generateName: onprem-vr200-nccl-communi-80613-job-workload-launcher-0-0-
+  generateName: onprem-vera-rubin-nvl72-n-1d291-job-workload-launcher-0-0-
   labels:
     batch.kubernetes.io/job-completion-index: "0"
-    batch.kubernetes.io/job-name: onprem-vr200-nccl-communi-80613-job-workload-launcher-0
-    job-name: onprem-vr200-nccl-communi-80613-job-workload-launcher-0
+    batch.kubernetes.io/job-name: onprem-vera-rubin-nvl72-n-1d291-job-workload-launcher-0
+    job-name: onprem-vera-rubin-nvl72-n-1d291-job-workload-launcher-0
     jobset.sigs.k8s.io/global-replicas: "2"
     jobset.sigs.k8s.io/group-name: default
     jobset.sigs.k8s.io/group-replicas: "2"
     jobset.sigs.k8s.io/job-global-index: "1"
     jobset.sigs.k8s.io/job-group-index: "1"
     jobset.sigs.k8s.io/job-index: "0"
-    jobset.sigs.k8s.io/jobset-name: onprem-vr200-nccl-communi-80613-job-workload
+    jobset.sigs.k8s.io/jobset-name: onprem-vera-rubin-nvl72-n-1d291-job-workload
     jobset.sigs.k8s.io/priority: "0"
     jobset.sigs.k8s.io/replicatedjob-name: launcher
     jobset.sigs.k8s.io/replicatedjob-replicas: "1"
     jobset.sigs.k8s.io/restart-attempt: "0"
-    nvcre.nvidia.com/launcher: onprem-vr200-nccl-communi-80613-job
+    nvcre.nvidia.com/launcher: onprem-vera-rubin-nvl72-n-1d291-job
   ownerReferences:
   - apiVersion: batch/v1
     blockOwnerDeletion: true
     controller: true
     kind: Job
-    name: onprem-vr200-nccl-communi-80613-job-workload-launcher-0
+    name: onprem-vera-rubin-nvl72-n-1d291-job-workload-launcher-0
     uid: ""
 spec:
   affinity:
@@ -46,8 +46,8 @@ spec:
           - key: kubernetes.io/hostname
             operator: In
             values:
-            - onprem-vr200-node-01
-            - onprem-vr200-node-02
+            - onprem-vera-rubin-nvl72-node-01
+            - onprem-vera-rubin-nvl72-node-02
           - key: nvidia.com/gpu.present
             operator: In
             values:
@@ -133,7 +133,7 @@ spec:
       readOnly: true
   dnsPolicy: ClusterFirst
   enableServiceLinks: true
-  hostname: onprem-vr200-nccl-communi-80613-job-workload-launcher-0-0
+  hostname: onprem-vera-rubin-nvl72-n-1d291-job-workload-launcher-0-0
   initContainers:
   - args:
     - |-
@@ -172,7 +172,7 @@ spec:
   securityContext: {}
   serviceAccount: default
   serviceAccountName: default
-  subdomain: onprem-vr200-nccl-communi-80613-job-workload
+  subdomain: onprem-vera-rubin-nvl72-n-1d291-job-workload
   terminationGracePeriodSeconds: 30
   tolerations:
   - operator: Exists
@@ -189,14 +189,14 @@ spec:
         path: id_rsa.pub
       - key: ssh-publickey
         path: authorized_keys
-      secretName: onprem-vr200-nccl-communi-80613-job-workload-mpi-ssh-auth
+      secretName: onprem-vera-rubin-nvl72-n-1d291-job-workload-mpi-ssh-auth
   - configMap:
       defaultMode: 420
       items:
       - key: hostfile
         mode: 292
         path: hostfile
-      name: onprem-vr200-nccl-communi-80613-job-workload-mpi-hostfile
+      name: onprem-vera-rubin-nvl72-n-1d291-job-workload-mpi-hostfile
     name: mpi-hostfile
   - name: kube-api-access
     projected:
@@ -227,35 +227,35 @@ metadata:
     jobset.sigs.k8s.io/job-global-index: "0"
     jobset.sigs.k8s.io/job-group-index: "0"
     jobset.sigs.k8s.io/job-index: "0"
-    jobset.sigs.k8s.io/jobset-name: onprem-vr200-nccl-communi-80613-job-workload
+    jobset.sigs.k8s.io/jobset-name: onprem-vera-rubin-nvl72-n-1d291-job-workload
     jobset.sigs.k8s.io/replicatedjob-name: node
     jobset.sigs.k8s.io/replicatedjob-replicas: "1"
     jobset.sigs.k8s.io/restart-attempt: "0"
   finalizers:
   - batch.kubernetes.io/job-tracking
-  generateName: onprem-vr200-nccl-communi-80613-job-workload-node-0-0-
+  generateName: onprem-vera-rubin-nvl72-n-1d291-job-workload-node-0-0-
   labels:
     batch.kubernetes.io/job-completion-index: "0"
-    batch.kubernetes.io/job-name: onprem-vr200-nccl-communi-80613-job-workload-node-0
-    job-name: onprem-vr200-nccl-communi-80613-job-workload-node-0
+    batch.kubernetes.io/job-name: onprem-vera-rubin-nvl72-n-1d291-job-workload-node-0
+    job-name: onprem-vera-rubin-nvl72-n-1d291-job-workload-node-0
     jobset.sigs.k8s.io/global-replicas: "2"
     jobset.sigs.k8s.io/group-name: default
     jobset.sigs.k8s.io/group-replicas: "2"
     jobset.sigs.k8s.io/job-global-index: "0"
     jobset.sigs.k8s.io/job-group-index: "0"
     jobset.sigs.k8s.io/job-index: "0"
-    jobset.sigs.k8s.io/jobset-name: onprem-vr200-nccl-communi-80613-job-workload
+    jobset.sigs.k8s.io/jobset-name: onprem-vera-rubin-nvl72-n-1d291-job-workload
     jobset.sigs.k8s.io/priority: "0"
     jobset.sigs.k8s.io/replicatedjob-name: node
     jobset.sigs.k8s.io/replicatedjob-replicas: "1"
     jobset.sigs.k8s.io/restart-attempt: "0"
-    nvcre.nvidia.com/job: onprem-vr200-nccl-communi-80613-job
+    nvcre.nvidia.com/job: onprem-vera-rubin-nvl72-n-1d291-job
   ownerReferences:
   - apiVersion: batch/v1
     blockOwnerDeletion: true
     controller: true
     kind: Job
-    name: onprem-vr200-nccl-communi-80613-job-workload-node-0
+    name: onprem-vera-rubin-nvl72-n-1d291-job-workload-node-0
     uid: ""
 spec:
   affinity:
@@ -266,8 +266,8 @@ spec:
           - key: kubernetes.io/hostname
             operator: In
             values:
-            - onprem-vr200-node-01
-            - onprem-vr200-node-02
+            - onprem-vera-rubin-nvl72-node-01
+            - onprem-vera-rubin-nvl72-node-02
           - key: nvidia.com/gpu.present
             operator: In
             values:
@@ -355,7 +355,7 @@ spec:
       readOnly: true
   dnsPolicy: ClusterFirst
   enableServiceLinks: true
-  hostname: onprem-vr200-nccl-communi-80613-job-workload-node-0-0
+  hostname: onprem-vera-rubin-nvl72-n-1d291-job-workload-node-0-0
   preemptionPolicy: PreemptLowerPriority
   priority: 0
   resourceClaims:
@@ -366,7 +366,7 @@ spec:
   securityContext: {}
   serviceAccount: default
   serviceAccountName: default
-  subdomain: onprem-vr200-nccl-communi-80613-job-workload
+  subdomain: onprem-vera-rubin-nvl72-n-1d291-job-workload
   terminationGracePeriodSeconds: 30
   tolerations:
   - operator: Exists
@@ -384,7 +384,7 @@ spec:
         path: id_rsa.pub
       - key: ssh-publickey
         path: authorized_keys
-      secretName: onprem-vr200-nccl-communi-80613-job-workload-mpi-ssh-auth
+      secretName: onprem-vera-rubin-nvl72-n-1d291-job-workload-mpi-ssh-auth
   - name: kube-api-access
     projected:
       defaultMode: 420
@@ -414,35 +414,35 @@ metadata:
     jobset.sigs.k8s.io/job-global-index: "0"
     jobset.sigs.k8s.io/job-group-index: "0"
     jobset.sigs.k8s.io/job-index: "0"
-    jobset.sigs.k8s.io/jobset-name: onprem-vr200-nccl-communi-80613-job-workload
+    jobset.sigs.k8s.io/jobset-name: onprem-vera-rubin-nvl72-n-1d291-job-workload
     jobset.sigs.k8s.io/replicatedjob-name: node
     jobset.sigs.k8s.io/replicatedjob-replicas: "1"
     jobset.sigs.k8s.io/restart-attempt: "0"
   finalizers:
   - batch.kubernetes.io/job-tracking
-  generateName: onprem-vr200-nccl-communi-80613-job-workload-node-0-1-
+  generateName: onprem-vera-rubin-nvl72-n-1d291-job-workload-node-0-1-
   labels:
     batch.kubernetes.io/job-completion-index: "1"
-    batch.kubernetes.io/job-name: onprem-vr200-nccl-communi-80613-job-workload-node-0
-    job-name: onprem-vr200-nccl-communi-80613-job-workload-node-0
+    batch.kubernetes.io/job-name: onprem-vera-rubin-nvl72-n-1d291-job-workload-node-0
+    job-name: onprem-vera-rubin-nvl72-n-1d291-job-workload-node-0
     jobset.sigs.k8s.io/global-replicas: "2"
     jobset.sigs.k8s.io/group-name: default
     jobset.sigs.k8s.io/group-replicas: "2"
     jobset.sigs.k8s.io/job-global-index: "0"
     jobset.sigs.k8s.io/job-group-index: "0"
     jobset.sigs.k8s.io/job-index: "0"
-    jobset.sigs.k8s.io/jobset-name: onprem-vr200-nccl-communi-80613-job-workload
+    jobset.sigs.k8s.io/jobset-name: onprem-vera-rubin-nvl72-n-1d291-job-workload
     jobset.sigs.k8s.io/priority: "0"
     jobset.sigs.k8s.io/replicatedjob-name: node
     jobset.sigs.k8s.io/replicatedjob-replicas: "1"
     jobset.sigs.k8s.io/restart-attempt: "0"
-    nvcre.nvidia.com/job: onprem-vr200-nccl-communi-80613-job
+    nvcre.nvidia.com/job: onprem-vera-rubin-nvl72-n-1d291-job
   ownerReferences:
   - apiVersion: batch/v1
     blockOwnerDeletion: true
     controller: true
     kind: Job
-    name: onprem-vr200-nccl-communi-80613-job-workload-node-0
+    name: onprem-vera-rubin-nvl72-n-1d291-job-workload-node-0
     uid: ""
 spec:
   affinity:
@@ -453,8 +453,8 @@ spec:
           - key: kubernetes.io/hostname
             operator: In
             values:
-            - onprem-vr200-node-01
-            - onprem-vr200-node-02
+            - onprem-vera-rubin-nvl72-node-01
+            - onprem-vera-rubin-nvl72-node-02
           - key: nvidia.com/gpu.present
             operator: In
             values:
@@ -542,7 +542,7 @@ spec:
       readOnly: true
   dnsPolicy: ClusterFirst
   enableServiceLinks: true
-  hostname: onprem-vr200-nccl-communi-80613-job-workload-node-0-1
+  hostname: onprem-vera-rubin-nvl72-n-1d291-job-workload-node-0-1
   preemptionPolicy: PreemptLowerPriority
   priority: 0
   resourceClaims:
@@ -553,7 +553,7 @@ spec:
   securityContext: {}
   serviceAccount: default
   serviceAccountName: default
-  subdomain: onprem-vr200-nccl-communi-80613-job-workload
+  subdomain: onprem-vera-rubin-nvl72-n-1d291-job-workload
   terminationGracePeriodSeconds: 30
   tolerations:
   - operator: Exists
@@ -571,7 +571,7 @@ spec:
         path: id_rsa.pub
       - key: ssh-publickey
         path: authorized_keys
-      secretName: onprem-vr200-nccl-communi-80613-job-workload-mpi-ssh-auth
+      secretName: onprem-vera-rubin-nvl72-n-1d291-job-workload-mpi-ssh-auth
   - name: kube-api-access
     projected:
       defaultMode: 420

@@ -160,7 +160,7 @@
     ]
   },
   {
-    "arch": "vr200",
+    "arch": "vera-rubin-nvl72",
     "mlnxPerNode": 0,
     "attaches": [],
     "noAttachment": [

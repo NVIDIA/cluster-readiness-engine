@@ -354,7 +354,7 @@
               "in": [
                 "gb200",
                 "gb300",
-                "vr200"
+                "vera-rubin-nvl72"
               ]
             }
           },
@@ -1398,7 +1398,7 @@
               "in": [
                 "gb200",
                 "gb300",
-                "vr200"
+                "vera-rubin-nvl72"
               ]
             },
             "platform": {
@@ -1501,7 +1501,7 @@
               "in": [
                 "gb200",
                 "gb300",
-                "vr200"
+                "vera-rubin-nvl72"
               ]
             },
             "platform": {

@@ -16,23 +16,23 @@ import (
 	"github.com/NVIDIA/cluster-readiness-engine/test/uat/util"
 )
 
-// TestOnPremVR200NCCL drives a full certification lifecycle against two
-// simulated VR200 nodes of four GPUs each: it renders an nccl-all-reduce
-// Certification, compares the pods it produces against a golden, and waits for
-// the Certification to succeed.
+// TestOnPremVeraRubinNVL72NCCL drives a full certification lifecycle against
+// two simulated Vera Rubin NVL72 nodes of four GPUs each: it renders an
+// nccl-all-reduce Certification, compares the pods it produces against a
+// golden, and waits for the Certification to succeed.
 //
-// The pod golden is where the fix is visible. VR200 has to reach the
-// architecture-only ComputeDomain block, because the IMEX channels it provides
+// The pod golden is where the fix is visible. Vera Rubin NVL72 has to reach
+// the architecture-only ComputeDomain block, because the IMEX channels it provides
 // are what keep the collective on NVLink; a run without them falls back to TCP
 // and loses three orders of magnitude of bandwidth.
-func TestOnPremVR200NCCL(t *testing.T) {
+func TestOnPremVeraRubinNVL72NCCL(t *testing.T) {
 	const (
-		certName = "onprem-vr200-nccl"
-		nodesDir = "testdata/onprem/vr200"
-		dataDir  = "testdata/onprem/vr200/nccl"
+		certName = "onprem-vera-rubin-nvl72-nccl"
+		nodesDir = "testdata/onprem/vera-rubin-nvl72"
+		dataDir  = "testdata/onprem/vera-rubin-nvl72/nccl"
 	)
 
-	feature := features.New("onprem/vr200/nccl-all-reduce").
+	feature := features.New("onprem/vera-rubin-nvl72/nccl-all-reduce").
 		Setup(func(ctx context.Context, t *testing.T, cfg *envconf.Config) context.Context {
 			c, err := util.NewClient(cfg)
 			require.NoError(t, err)

@@ -19,19 +19,21 @@ followed them.
 
 ### Added
 
-- VR200 (Vera Rubin NVL72) is a recognised GPU architecture. `gpu-defaults.yaml`
-  sizes it at four GPUs per node and no NIC, `DefaultEnableMNNVL` returns true for
-  it, and it joins GB200/GB300 in the ComputeDomain blocks of every NCCL and
-  Nemotron entry, in the on-prem NVL72 blocks of those entries and of the
-  WorkloadRun overrides, and in the clique topology-key gate — which is
-  `_lib/overrides/gb200-topology-key.yaml`, used by `compute/cutlass-gemm` and
-  `diagnostics/dcgm-level4`, and the blocks in `training/nemotron5-8b` and
-  `training/nemotron5-56b`. Without the ComputeDomain the pod gets no IMEX channel,
-  NCCL reports `MNNVL 0` and cross-node collectives fall back to TCP; measured on a
-  two-node tray, all-reduce went from 0.58 GB/s to 1030 GB/s once the architecture
-  resolved. NIC resource
-  auto-detection also admits VR200, so a site whose fabric does expose an RDMA
-  device gets a request by setting `mlnxPerNode` alone.
+- `vera-rubin-nvl72` (Vera Rubin NVL72) is a recognised GPU architecture.
+  `gpu-defaults.yaml` sizes it at four GPUs per node and no NIC,
+  `DefaultEnableMNNVL` returns true for it, and it joins GB200/GB300 in the
+  ComputeDomain blocks of every NCCL and Nemotron entry, in the on-prem NVL72
+  blocks of those entries and of the WorkloadRun overrides, and in the clique
+  topology-key gate — which is `_lib/overrides/gb200-topology-key.yaml`, used by
+  `compute/cutlass-gemm` and `diagnostics/dcgm-level4`, and the blocks in
+  `training/nemotron5-8b` and `training/nemotron5-56b`. Without the ComputeDomain
+  the pod gets no IMEX channel, NCCL reports `MNNVL 0` and cross-node collectives
+  fall back to TCP; measured on a two-node tray, all-reduce went from 0.58 GB/s to
+  1030 GB/s once the architecture resolved. NIC resource auto-detection also
+  admits it, so a site whose fabric does expose an RDMA device gets a request by
+  setting `mlnxPerNode` alone. The value matches AICR's `vera-rubin-nvl72`
+  accelerator; `vr200`, which this architecture briefly carried before release,
+  is not accepted.
 - AWS B300 (`p6-b300.48xlarge`) override for `training/nemotron5-8b`: 16
   `vpc.amazonaws.com/efa` devices per worker, the H100 EFA transport env plus
   `NCCL_NET_PLUGIN=ofi`, and NGC PyTorch `26.04-py3` pinned by digest on the trainer
@@ -51,7 +53,8 @@ followed them.
   still matches, so one pod's tail cannot be attributed to another's failure.
 - `NVIDIA-VR-NVL72`, the name driver 620.70.06 and later report, parsed to the
   architecture `vr`, because the first segment of that product name names no
-  architecture — the same shape as RTX PRO 6000. It now parses to `vr200`.
+  architecture — the same shape as RTX PRO 6000. It now parses to
+  `vera-rubin-nvl72`.
 - NIC resource auto-detection no longer runs when the resolved `mlnxPerNode` is
   zero. A zero count is the opt-out: the dependency fragments request nothing at
   that count, so the only effect was a `NICResourceDetection` event telling a

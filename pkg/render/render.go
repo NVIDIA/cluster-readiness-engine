@@ -98,7 +98,7 @@ anything.`,
 	}
 
 	cmd.Flags().StringVar(&platform, "platform", "", "Target platform ("+nvcreplatform.NamesList()+")")
-	cmd.Flags().StringVar(&gpuArch, "gpu-arch", "", "Target GPU architecture (h100, h200, b200, b300, gb200, gb300, vr200, a100, l40s, l40, rtxpro6000; mock templates: h100, b200, b300, gb200, gb300, vr200, rtxpro6000)")
+	cmd.Flags().StringVar(&gpuArch, "gpu-arch", "", "Target GPU architecture (h100, h200, b200, b300, gb200, gb300, vera-rubin-nvl72, a100, l40s, l40, rtxpro6000; mock templates: h100, b200, b300, gb200, gb300, vera-rubin-nvl72, rtxpro6000)")
 	cmd.Flags().StringVar(&nodesFile, "nodes-file", "",
 		"Custom nodes YAML file (mutually exclusive with --platform/--gpu-arch)")
 	cmd.Flags().StringVar(&outputFormat, "output", "yaml", "Output format: yaml or json")

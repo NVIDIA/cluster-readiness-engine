@@ -145,7 +145,7 @@ overrides:
     platform:
       equals: aws
     gpuArchitecture:
-      notIn: [gb200, gb300, b300, rtxpro6000, vr200]
+      notIn: [gb200, gb300, b300, rtxpro6000, vera-rubin-nvl72]
   dependencies:
 {{ lib "deps/aws-efa-runtime-patch-comm.yaml" . | indent 2 }}
   jobTemplate:
@@ -272,10 +272,10 @@ overrides:
               value: "1"
             - name: NCCL_P2P_DISABLE
               value: "1"
-# --- GB200/GB300/VR200 (ComputeDomain + DRA) ---
+# --- GB200/GB300/Vera Rubin NVL72 (ComputeDomain + DRA) ---
 - when:
     gpuArchitecture:
-      in: [gb200, gb300, vr200]
+      in: [gb200, gb300, vera-rubin-nvl72]
   dependencies:
 {{ lib "deps/gb200-compute-domain-and-dra-comm.yaml" . | indent 2 }}
   jobTemplate:
@@ -469,7 +469,7 @@ overrides:
               value: PCI_BUS_ID
             - name: NCCL_MNNVL_ENABLE
               value: "{{ if .EnableMNNVL }}1{{ else }}0{{ end }}"
-# --- On-prem + GB200/GB300/VR200 (generic NVL72 bare metal; ADR-075) ---
+# --- On-prem + GB200/GB300/Vera Rubin NVL72 (generic NVL72 bare metal; ADR-075) ---
 # Appended last so its trainer.env replacement wins over the GB200/GB300
 # ComputeDomain block above. onprem-ib-env carries the base GB200/GB300 vars;
 # NCCL_SHM_DISABLE/NCCL_P2P_DISABLE are re-listed because this variant forces
@@ -479,7 +479,7 @@ overrides:
     platform:
       equals: onprem
     gpuArchitecture:
-      in: [gb200, gb300, vr200]
+      in: [gb200, gb300, vera-rubin-nvl72]
   dependencies:
 {{ lib "deps/onprem-gb200-gb300-runtime-patch-comm.yaml" . | indent 2 }}
 {{ lib "deps/tolerate-all-runtime-patch.yaml" . | indent 2 }}
