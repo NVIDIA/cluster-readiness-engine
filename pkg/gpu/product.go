@@ -44,8 +44,8 @@ func ParseProduct(product string) string {
 		return "rtxpro6000"
 	}
 	// Driver 620.70.06 onwards names the Vera Rubin board "VR NVL72", whose first
-	// segment is "VR" and names no architecture. The tray carries one GPU, so the
-	// board names it, the way GB200 NVL72's own name does.
+	// segment is "VR" and names no architecture. One GPU model fills the board,
+	// so the board name identifies it, the way GB200 NVL72's own name does.
 	if strings.HasPrefix(strings.ToUpper(strings.ReplaceAll(product, " ", "-")), "VR-NVL72") {
 		return "vr200"
 	}
