@@ -29,7 +29,7 @@ COPY . .
 RUN CGO_ENABLED=0 GOOS=${TARGETOS:-linux} GOARCH=${TARGETARCH} \
     go build -a -ldflags "-s -w -X main.version=${VERSION}" -o manager ./cmd/manager/
 
-FROM nvcr.io/nvidia/distroless/static:v4.2.2@sha256:b87472994c7c38bd7181482140cf992b844de6c90d6c9ebd6f24a4955dec6eb1
+FROM nvcr.io/nvidia/distroless/static:v4.2.3@sha256:9d5ccf88f5fdfbf81c20f1b8bc9dd4a15d3605a1f31fa97a2aa0a30dc0b232d4
 WORKDIR /
 COPY --from=builder /workspace/manager .
 USER 65532:65532
