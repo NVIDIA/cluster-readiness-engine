@@ -3912,7 +3912,7 @@ func (r *WorkflowReconciler) captureTimeoutLog(ctx context.Context, job *nvcrev1
 // before.
 func timeoutContainer(pod *corev1.Pod) (string, int32) {
 	if pod.Status.Phase != corev1.PodRunning {
-		if _, cs := failedContainerOf([]corev1.Pod{*pod}); cs != nil {
+		if _, cs := failedContainerOf([]corev1.Pod{*pod}, nil); cs != nil {
 			return cs.Name, cs.State.Terminated.ExitCode
 		}
 	}

@@ -79,10 +79,23 @@ reports include the same data under
 `categories[].failedGroups[].failureLog`. The field is absent if the failed Job
 was deleted before the report was generated.
 
-The log represents one selected pod, not aggregated logs from every failed pod.
-For execution failures, capture prefers a pod with an `OOMKilled` container.
-When no nonzero exit code was captured, both the human report and JSON omit it
-and retain the explanatory reason instead.
+The log comes from one selected pod. If the controller observed the failure
+while the workload was running, it keeps the first exit details and only
+retries a missing log while the terminated container ID still matches.
+Otherwise, at terminal failure it prefers a pod with an `OOMKilled` container.
+If the log was read successfully and contained no output, the report says so.
+When no nonzero exit code was captured, both the human report and JSON omit
+it and retain the explanatory reason instead.
+
+For workloads that retry failed containers, the controller can capture an
+excerpt from a previous attempt while the workload is still running. Anyone
+who can read the NVCRE Job can read the excerpt in its status at that point.
+Keep sensitive data out of workload logs.
+
+A failed run can report an excerpt retained from an earlier attempt. If a
+container restarts between the pod status read and the log read, the exit
+metadata and excerpt may describe different attempts. Use workload events
+and pod status, where available, to identify the terminal failure.
 
 The human report shows the end of the excerpt: at most 4 KiB of input and 20
 rendered log lines per failed group, with the line limit applied after wrapping.

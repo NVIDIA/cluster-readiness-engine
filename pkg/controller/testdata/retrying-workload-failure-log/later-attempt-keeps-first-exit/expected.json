@@ -1,0 +1,35 @@
+[
+  {
+    "step": "first-read-unavailable",
+    "terminal": false,
+    "failureLog": {
+      "podName": "retrying-worker",
+      "nodeName": "node-retrying-worker",
+      "exitCode": 42,
+      "reason": "Error",
+      "containerID": "containerd://fixture-1"
+    }
+  },
+  {
+    "step": "later-attempt-has-readable-log",
+    "terminal": false,
+    "failureLog": {
+      "podName": "retrying-worker",
+      "nodeName": "node-retrying-worker",
+      "exitCode": 42,
+      "reason": "Error",
+      "containerID": "containerd://fixture-1"
+    }
+  },
+  {
+    "step": "workload-fails",
+    "terminal": true,
+    "failureLog": {
+      "podName": "retrying-worker",
+      "nodeName": "node-retrying-worker",
+      "exitCode": 42,
+      "reason": "Error",
+      "containerID": "containerd://fixture-1"
+    }
+  }
+]

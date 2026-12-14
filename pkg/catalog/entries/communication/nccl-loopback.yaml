@@ -380,8 +380,6 @@ overrides:
 # Appends OCI GID index vars needed for RoCEv2 connectivity.
 # NCCL_NVLS_ENABLE, NCCL_CUMEM_ENABLE, NCCL_SHM_DISABLE, NCCL_P2P_DISABLE,
 # and NCCL_MNNVL_ENABLE are already set by the GB200/GB300 base override.
-# NCCL_DMABUF_ENABLE is deliberately not appended here: that is a measured
-# GB300 finding, not an OCI platform fact.
 - when:
     platform:
       equals: oci

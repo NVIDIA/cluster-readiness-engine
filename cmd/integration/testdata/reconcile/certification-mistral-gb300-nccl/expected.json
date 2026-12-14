@@ -130,8 +130,6 @@
                   "PMIX_MCA_gds=^ds12",
                   "-x",
                   "CUDA_CACHE_DISABLE=1",
-                  "-x",
-                  "NCCL_DMABUF_ENABLE=0",
                   "/usr/local/bin/all_gather_perf_mpi",
                   "-b",
                   "8",

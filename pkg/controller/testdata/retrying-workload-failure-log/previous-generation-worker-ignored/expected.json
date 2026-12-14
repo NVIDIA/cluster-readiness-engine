@@ -1,0 +1,7 @@
+[
+  {
+    "step": "ignore-worker-from-before-current-workload",
+    "terminal": false,
+    "failureLog": null
+  }
+]

@@ -32,6 +32,13 @@ followed them.
   output already writes `[]`. If the run's failed-nodes ConfigMap cannot be
   read, holds no failed nodes or cannot be decoded, the command exits with
   an error instead of reporting no failed nodes.
+- Mistral GB300 entries no longer force `NCCL_DMABUF_ENABLE=0`. The value applied to
+  every `metal3://` GB300 site, and on a node without nv_peermem it staged inter-node
+  InfiniBand traffic through host memory instead of using GPUDirect RDMA. NCCL keeps
+  its default of enabled and turns DMA-BUF off itself on a node that reports it
+  unsupported. A node whose DMA-BUF registration fails at run time sets
+  `NCCL_DMABUF_ENABLE=0` in `categories[].options.env` or the WorkloadRun's
+  `spec.env` (#661)
 
 ## [0.15.0] - 2026-12-07
 

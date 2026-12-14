@@ -1,0 +1,23 @@
+workloadRef: train
+workloadCreated: 1
+pods:
+  - name: retrying-worker
+    created: 2
+    running: true
+worker: retrying-worker
+retryExitCode: 42
+retryReason: Error
+previousLog: ""
+steps:
+  - name: first-read-unavailable
+    logRequests: 1
+  - name: read-empty-log
+    logAvailable: true
+    logRequests: 2
+  - name: skip-another-read
+    logAvailable: true
+    logRequests: 2
+  - name: failed-after-pod-deletion
+    deletePod: true
+    trainCondition: Failed
+    logRequests: 2

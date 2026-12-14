@@ -1,0 +1,7 @@
+[
+  {
+    "step": "ignore-disrupted-worker",
+    "terminal": false,
+    "failureLog": null
+  }
+]
