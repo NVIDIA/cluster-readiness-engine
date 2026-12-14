@@ -80,11 +80,11 @@
     "backend": "flash"
   },
   {
-    "target": "nemotron5-56b/aws/vr200/n1",
+    "target": "nemotron5-56b/aws/vera-rubin-nvl72/n1",
     "skipped": "4 GPUs is below minGPUs 32"
   },
   {
-    "target": "nemotron5-56b/aws/vr200/n8",
+    "target": "nemotron5-56b/aws/vera-rubin-nvl72/n8",
     "backend": "flash"
   },
   {
@@ -168,11 +168,11 @@
     "backend": "flash"
   },
   {
-    "target": "nemotron5-56b/gcp/vr200/n1",
+    "target": "nemotron5-56b/gcp/vera-rubin-nvl72/n1",
     "skipped": "4 GPUs is below minGPUs 32"
   },
   {
-    "target": "nemotron5-56b/gcp/vr200/n8",
+    "target": "nemotron5-56b/gcp/vera-rubin-nvl72/n8",
     "backend": "flash"
   },
   {
@@ -256,11 +256,11 @@
     "backend": "flash"
   },
   {
-    "target": "nemotron5-56b/azure/vr200/n1",
+    "target": "nemotron5-56b/azure/vera-rubin-nvl72/n1",
     "skipped": "4 GPUs is below minGPUs 32"
   },
   {
-    "target": "nemotron5-56b/azure/vr200/n8",
+    "target": "nemotron5-56b/azure/vera-rubin-nvl72/n8",
     "backend": "flash"
   },
   {
@@ -344,11 +344,11 @@
     "backend": "flash"
   },
   {
-    "target": "nemotron5-56b/oci/vr200/n1",
+    "target": "nemotron5-56b/oci/vera-rubin-nvl72/n1",
     "skipped": "4 GPUs is below minGPUs 32"
   },
   {
-    "target": "nemotron5-56b/oci/vr200/n8",
+    "target": "nemotron5-56b/oci/vera-rubin-nvl72/n8",
     "backend": "flash"
   },
   {
@@ -432,11 +432,11 @@
     "backend": "flash"
   },
   {
-    "target": "nemotron5-56b/onprem/vr200/n1",
+    "target": "nemotron5-56b/onprem/vera-rubin-nvl72/n1",
     "skipped": "4 GPUs is below minGPUs 32"
   },
   {
-    "target": "nemotron5-56b/onprem/vr200/n8",
+    "target": "nemotron5-56b/onprem/vera-rubin-nvl72/n8",
     "backend": "flash"
   },
   {
@@ -520,11 +520,11 @@
     "backend": "flash"
   },
   {
-    "target": "nemotron5-56b/togetherai/vr200/n1",
+    "target": "nemotron5-56b/togetherai/vera-rubin-nvl72/n1",
     "skipped": "4 GPUs is below minGPUs 32"
   },
   {
-    "target": "nemotron5-56b/togetherai/vr200/n8",
+    "target": "nemotron5-56b/togetherai/vera-rubin-nvl72/n8",
     "backend": "flash"
   },
   {
@@ -608,11 +608,11 @@
     "backend": "flash"
   },
   {
-    "target": "nemotron5-56b/mistral/vr200/n1",
+    "target": "nemotron5-56b/mistral/vera-rubin-nvl72/n1",
     "skipped": "4 GPUs is below minGPUs 32"
   },
   {
-    "target": "nemotron5-56b/mistral/vr200/n8",
+    "target": "nemotron5-56b/mistral/vera-rubin-nvl72/n8",
     "backend": "flash"
   },
   {
@@ -696,11 +696,11 @@
     "backend": "flash"
   },
   {
-    "target": "nemotron5-56b/forge/vr200/n1",
+    "target": "nemotron5-56b/forge/vera-rubin-nvl72/n1",
     "skipped": "4 GPUs is below minGPUs 32"
   },
   {
-    "target": "nemotron5-56b/forge/vr200/n8",
+    "target": "nemotron5-56b/forge/vera-rubin-nvl72/n8",
     "backend": "flash"
   },
   {
@@ -784,11 +784,11 @@
     "backend": "flash"
   },
   {
-    "target": "nemotron5-56b/nscale/vr200/n1",
+    "target": "nemotron5-56b/nscale/vera-rubin-nvl72/n1",
     "skipped": "4 GPUs is below minGPUs 32"
   },
   {
-    "target": "nemotron5-56b/nscale/vr200/n8",
+    "target": "nemotron5-56b/nscale/vera-rubin-nvl72/n8",
     "backend": "flash"
   },
   {
@@ -872,11 +872,11 @@
     "backend": "flash"
   },
   {
-    "target": "nemotron5-56b/akamai/vr200/n1",
+    "target": "nemotron5-56b/akamai/vera-rubin-nvl72/n1",
     "skipped": "4 GPUs is below minGPUs 32"
   },
   {
-    "target": "nemotron5-56b/akamai/vr200/n8",
+    "target": "nemotron5-56b/akamai/vera-rubin-nvl72/n8",
     "backend": "flash"
   },
   {
@@ -960,11 +960,11 @@
     "backend": "flash"
   },
   {
-    "target": "nemotron5-8b/aws/vr200/n1",
+    "target": "nemotron5-8b/aws/vera-rubin-nvl72/n1",
     "backend": "flash"
   },
   {
-    "target": "nemotron5-8b/aws/vr200/n8",
+    "target": "nemotron5-8b/aws/vera-rubin-nvl72/n8",
     "backend": "flash"
   },
   {
@@ -1048,11 +1048,11 @@
     "backend": "flash"
   },
   {
-    "target": "nemotron5-8b/gcp/vr200/n1",
+    "target": "nemotron5-8b/gcp/vera-rubin-nvl72/n1",
     "backend": "flash"
   },
   {
-    "target": "nemotron5-8b/gcp/vr200/n8",
+    "target": "nemotron5-8b/gcp/vera-rubin-nvl72/n8",
     "backend": "flash"
   },
   {
@@ -1136,11 +1136,11 @@
     "backend": "flash"
   },
   {
-    "target": "nemotron5-8b/azure/vr200/n1",
+    "target": "nemotron5-8b/azure/vera-rubin-nvl72/n1",
     "backend": "flash"
   },
   {
-    "target": "nemotron5-8b/azure/vr200/n8",
+    "target": "nemotron5-8b/azure/vera-rubin-nvl72/n8",
     "backend": "flash"
   },
   {
@@ -1224,11 +1224,11 @@
     "backend": "flash"
   },
   {
-    "target": "nemotron5-8b/oci/vr200/n1",
+    "target": "nemotron5-8b/oci/vera-rubin-nvl72/n1",
     "backend": "flash"
   },
   {
-    "target": "nemotron5-8b/oci/vr200/n8",
+    "target": "nemotron5-8b/oci/vera-rubin-nvl72/n8",
     "backend": "flash"
   },
   {
@@ -1312,11 +1312,11 @@
     "backend": "flash"
   },
   {
-    "target": "nemotron5-8b/onprem/vr200/n1",
+    "target": "nemotron5-8b/onprem/vera-rubin-nvl72/n1",
     "backend": "flash"
   },
   {
-    "target": "nemotron5-8b/onprem/vr200/n8",
+    "target": "nemotron5-8b/onprem/vera-rubin-nvl72/n8",
     "backend": "flash"
   },
   {
@@ -1400,11 +1400,11 @@
     "backend": "flash"
   },
   {
-    "target": "nemotron5-8b/togetherai/vr200/n1",
+    "target": "nemotron5-8b/togetherai/vera-rubin-nvl72/n1",
     "backend": "flash"
   },
   {
-    "target": "nemotron5-8b/togetherai/vr200/n8",
+    "target": "nemotron5-8b/togetherai/vera-rubin-nvl72/n8",
     "backend": "flash"
   },
   {
@@ -1488,11 +1488,11 @@
     "backend": "flash"
   },
   {
-    "target": "nemotron5-8b/mistral/vr200/n1",
+    "target": "nemotron5-8b/mistral/vera-rubin-nvl72/n1",
     "backend": "flash"
   },
   {
-    "target": "nemotron5-8b/mistral/vr200/n8",
+    "target": "nemotron5-8b/mistral/vera-rubin-nvl72/n8",
     "backend": "flash"
   },
   {
@@ -1576,11 +1576,11 @@
     "backend": "flash"
   },
   {
-    "target": "nemotron5-8b/forge/vr200/n1",
+    "target": "nemotron5-8b/forge/vera-rubin-nvl72/n1",
     "backend": "flash"
   },
   {
-    "target": "nemotron5-8b/forge/vr200/n8",
+    "target": "nemotron5-8b/forge/vera-rubin-nvl72/n8",
     "backend": "flash"
   },
   {
@@ -1664,11 +1664,11 @@
     "backend": "flash"
   },
   {
-    "target": "nemotron5-8b/nscale/vr200/n1",
+    "target": "nemotron5-8b/nscale/vera-rubin-nvl72/n1",
     "backend": "flash"
   },
   {
-    "target": "nemotron5-8b/nscale/vr200/n8",
+    "target": "nemotron5-8b/nscale/vera-rubin-nvl72/n8",
     "backend": "flash"
   },
   {
@@ -1752,11 +1752,11 @@
     "backend": "flash"
   },
   {
-    "target": "nemotron5-8b/akamai/vr200/n1",
+    "target": "nemotron5-8b/akamai/vera-rubin-nvl72/n1",
     "backend": "flash"
   },
   {
-    "target": "nemotron5-8b/akamai/vr200/n8",
+    "target": "nemotron5-8b/akamai/vera-rubin-nvl72/n8",
     "backend": "flash"
   }
 ]

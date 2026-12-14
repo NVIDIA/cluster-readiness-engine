@@ -397,7 +397,7 @@
               "in": [
                 "gb200",
                 "gb300",
-                "vr200"
+                "vera-rubin-nvl72"
               ]
             }
           },
@@ -1230,7 +1230,7 @@
               "in": [
                 "gb200",
                 "gb300",
-                "vr200"
+                "vera-rubin-nvl72"
               ]
             },
             "platform": {
@@ -1705,7 +1705,7 @@
         "appliedOverrides": [
           {
             "index": 0,
-            "when": "gpuArchitecture=in [gb200,gb300,vr200]",
+            "when": "gpuArchitecture=in [gb200,gb300,vera-rubin-nvl72]",
             "patches": "2 dependencies"
           },
           {

@@ -4,7 +4,7 @@ metadata:
   labels:
     app.kubernetes.io/created-by: nvcrectl
     app.kubernetes.io/managed-by: nvcre
-  name: onprem-vr200-nccl
+  name: onprem-vera-rubin-nvl72-nccl
 spec:
   categories:
   - domain: communication
@@ -23,7 +23,7 @@ status:
       name: succeeded-nodes
     variant: nccl-all-reduce
     workflowRef:
-      name: onprem-vr200-nccl-communi-80613
+      name: onprem-vera-rubin-nvl72-n-1d291
       namespace: default
   conditions:
   - lastTransitionTime: null

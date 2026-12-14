@@ -18,9 +18,9 @@ import (
 // name is known, and the name depends on the device plugin a site runs
 // (ADR-075). Detection fills the gap from node allocatable but must never
 // guess. These cases pin the full rule set: the field always wins, the gate
-// (on-prem + gb200/gb300/vr200/b200/b300) keeps other platforms untouched, a
-// zero count opts out before detection runs, the candidate set is exactly
-// rdma/* plus nvidia.com/mlnxnics, a candidate must be allocatable at the
+// (on-prem + gb200/gb300/vera-rubin-nvl72/b200/b300) keeps other platforms
+// untouched, a zero count opts out before detection runs, the candidate set is
+// exactly rdma/* plus nvidia.com/mlnxnics, a candidate must be allocatable at the
 // resolved mlnxPerNode count on every node, and anything but exactly one
 // qualifying candidate resolves to "no injection" with the message the
 // controllers emit as a NICResourceDetection event.
