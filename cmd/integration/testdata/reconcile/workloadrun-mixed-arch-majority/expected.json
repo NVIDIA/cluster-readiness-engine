@@ -208,7 +208,8 @@
             "gpuArchitecture": {
               "in": [
                 "gb200",
-                "gb300"
+                "gb300",
+                "vr200"
               ]
             }
           },
@@ -1251,7 +1252,8 @@
             "gpuArchitecture": {
               "in": [
                 "gb200",
-                "gb300"
+                "gb300",
+                "vr200"
               ]
             },
             "platform": {
@@ -1345,7 +1347,8 @@
             "gpuArchitecture": {
               "in": [
                 "gb200",
-                "gb300"
+                "gb300",
+                "vr200"
               ]
             },
             "platform": {

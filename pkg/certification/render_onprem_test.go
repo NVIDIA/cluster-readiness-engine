@@ -72,7 +72,7 @@ type onpremWorkflow struct {
 	ReplicatedJobs []onpremReplicatedJob `json:"replicatedJobs"`
 }
 
-// TestCertificationRenderOnPrem covers the ADR-075 on-prem GB200/GB300
+// TestCertificationRenderOnPrem covers the ADR-075 on-prem GB200/GB300/VR200
 // override and the ADR-094 on-prem x86 HGX B200/B300 override end to end
 // through the same path "nvcrectl certification render --platform onprem"
 // uses: renderCertification resolves catalog templates with the
@@ -84,9 +84,11 @@ type onpremWorkflow struct {
 // only when nicResourceName is set and mlnxPerNode is positive), the portable
 // IB env on NVL72 and its absence on HGX, the runtime's single mlPolicy, and
 // the absence of pinned HCA names. The h100 control case pins that none of it
-// leaks outside those four architectures, and the gpu-arch-flag cases pin
+// leaks outside those five architectures, and the gpu-arch-flag cases pin
 // that --gpu-arch, bare or as a product name, stands in for a missing
-// nvidia.com/gpu.product label.
+// nvidia.com/gpu.product label. The vr200 case additionally pins the
+// ComputeDomain dependency, because without it NCCL finds no IMEX channel and
+// falls back from NVLink to TCP.
 func TestCertificationRenderOnPrem(t *testing.T) {
 	p := testutil.TestCaseParser{
 		Subdir:         "certification-render-onprem",

@@ -349,7 +349,8 @@ func CondMessage(conditions []metav1.Condition, condType string) string {
 // --- Shared GPU defaults ---
 
 // DefaultEnableMNNVL returns whether MNNVL should be enabled for the given GPU
-// architecture. GB200 and GB300 use Multi-Node NVLink and benefit from MNNVL.
+// architecture. GB200, GB300 and VR200 use Multi-Node NVLink and benefit from
+// MNNVL.
 func DefaultEnableMNNVL(gpuArch string) bool {
-	return gpuArch == "gb200" || gpuArch == "gb300"
+	return gpuArch == "gb200" || gpuArch == "gb300" || gpuArch == "vr200"
 }

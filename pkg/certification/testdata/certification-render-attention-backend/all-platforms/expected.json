@@ -80,6 +80,14 @@
     "backend": "flash"
   },
   {
+    "target": "nemotron5-56b/aws/vr200/n1",
+    "skipped": "4 GPUs is below minGPUs 32"
+  },
+  {
+    "target": "nemotron5-56b/aws/vr200/n8",
+    "backend": "flash"
+  },
+  {
     "target": "nemotron5-56b/gcp/a100/n1",
     "skipped": "8 GPUs is below minGPUs 32"
   },
@@ -157,6 +165,14 @@
   },
   {
     "target": "nemotron5-56b/gcp/rtxpro6000/n8",
+    "backend": "flash"
+  },
+  {
+    "target": "nemotron5-56b/gcp/vr200/n1",
+    "skipped": "4 GPUs is below minGPUs 32"
+  },
+  {
+    "target": "nemotron5-56b/gcp/vr200/n8",
     "backend": "flash"
   },
   {
@@ -240,6 +256,14 @@
     "backend": "flash"
   },
   {
+    "target": "nemotron5-56b/azure/vr200/n1",
+    "skipped": "4 GPUs is below minGPUs 32"
+  },
+  {
+    "target": "nemotron5-56b/azure/vr200/n8",
+    "backend": "flash"
+  },
+  {
     "target": "nemotron5-56b/oci/a100/n1",
     "skipped": "8 GPUs is below minGPUs 32"
   },
@@ -317,6 +341,14 @@
   },
   {
     "target": "nemotron5-56b/oci/rtxpro6000/n8",
+    "backend": "flash"
+  },
+  {
+    "target": "nemotron5-56b/oci/vr200/n1",
+    "skipped": "4 GPUs is below minGPUs 32"
+  },
+  {
+    "target": "nemotron5-56b/oci/vr200/n8",
     "backend": "flash"
   },
   {
@@ -400,6 +432,14 @@
     "backend": "flash"
   },
   {
+    "target": "nemotron5-56b/onprem/vr200/n1",
+    "skipped": "4 GPUs is below minGPUs 32"
+  },
+  {
+    "target": "nemotron5-56b/onprem/vr200/n8",
+    "backend": "flash"
+  },
+  {
     "target": "nemotron5-56b/togetherai/a100/n1",
     "skipped": "8 GPUs is below minGPUs 32"
   },
@@ -477,6 +517,14 @@
   },
   {
     "target": "nemotron5-56b/togetherai/rtxpro6000/n8",
+    "backend": "flash"
+  },
+  {
+    "target": "nemotron5-56b/togetherai/vr200/n1",
+    "skipped": "4 GPUs is below minGPUs 32"
+  },
+  {
+    "target": "nemotron5-56b/togetherai/vr200/n8",
     "backend": "flash"
   },
   {
@@ -560,6 +608,14 @@
     "backend": "flash"
   },
   {
+    "target": "nemotron5-56b/mistral/vr200/n1",
+    "skipped": "4 GPUs is below minGPUs 32"
+  },
+  {
+    "target": "nemotron5-56b/mistral/vr200/n8",
+    "backend": "flash"
+  },
+  {
     "target": "nemotron5-56b/forge/a100/n1",
     "skipped": "8 GPUs is below minGPUs 32"
   },
@@ -637,6 +693,14 @@
   },
   {
     "target": "nemotron5-56b/forge/rtxpro6000/n8",
+    "backend": "flash"
+  },
+  {
+    "target": "nemotron5-56b/forge/vr200/n1",
+    "skipped": "4 GPUs is below minGPUs 32"
+  },
+  {
+    "target": "nemotron5-56b/forge/vr200/n8",
     "backend": "flash"
   },
   {
@@ -720,6 +784,14 @@
     "backend": "flash"
   },
   {
+    "target": "nemotron5-56b/nscale/vr200/n1",
+    "skipped": "4 GPUs is below minGPUs 32"
+  },
+  {
+    "target": "nemotron5-56b/nscale/vr200/n8",
+    "backend": "flash"
+  },
+  {
     "target": "nemotron5-56b/akamai/a100/n1",
     "skipped": "8 GPUs is below minGPUs 32"
   },
@@ -797,6 +869,14 @@
   },
   {
     "target": "nemotron5-56b/akamai/rtxpro6000/n8",
+    "backend": "flash"
+  },
+  {
+    "target": "nemotron5-56b/akamai/vr200/n1",
+    "skipped": "4 GPUs is below minGPUs 32"
+  },
+  {
+    "target": "nemotron5-56b/akamai/vr200/n8",
     "backend": "flash"
   },
   {
@@ -880,6 +960,14 @@
     "backend": "flash"
   },
   {
+    "target": "nemotron5-8b/aws/vr200/n1",
+    "backend": "flash"
+  },
+  {
+    "target": "nemotron5-8b/aws/vr200/n8",
+    "backend": "flash"
+  },
+  {
     "target": "nemotron5-8b/gcp/a100/n1",
     "backend": "flash"
   },
@@ -957,6 +1045,14 @@
   },
   {
     "target": "nemotron5-8b/gcp/rtxpro6000/n8",
+    "backend": "flash"
+  },
+  {
+    "target": "nemotron5-8b/gcp/vr200/n1",
+    "backend": "flash"
+  },
+  {
+    "target": "nemotron5-8b/gcp/vr200/n8",
     "backend": "flash"
   },
   {
@@ -1040,6 +1136,14 @@
     "backend": "flash"
   },
   {
+    "target": "nemotron5-8b/azure/vr200/n1",
+    "backend": "flash"
+  },
+  {
+    "target": "nemotron5-8b/azure/vr200/n8",
+    "backend": "flash"
+  },
+  {
     "target": "nemotron5-8b/oci/a100/n1",
     "backend": "flash"
   },
@@ -1117,6 +1221,14 @@
   },
   {
     "target": "nemotron5-8b/oci/rtxpro6000/n8",
+    "backend": "flash"
+  },
+  {
+    "target": "nemotron5-8b/oci/vr200/n1",
+    "backend": "flash"
+  },
+  {
+    "target": "nemotron5-8b/oci/vr200/n8",
     "backend": "flash"
   },
   {
@@ -1200,6 +1312,14 @@
     "backend": "flash"
   },
   {
+    "target": "nemotron5-8b/onprem/vr200/n1",
+    "backend": "flash"
+  },
+  {
+    "target": "nemotron5-8b/onprem/vr200/n8",
+    "backend": "flash"
+  },
+  {
     "target": "nemotron5-8b/togetherai/a100/n1",
     "backend": "flash"
   },
@@ -1277,6 +1397,14 @@
   },
   {
     "target": "nemotron5-8b/togetherai/rtxpro6000/n8",
+    "backend": "flash"
+  },
+  {
+    "target": "nemotron5-8b/togetherai/vr200/n1",
+    "backend": "flash"
+  },
+  {
+    "target": "nemotron5-8b/togetherai/vr200/n8",
     "backend": "flash"
   },
   {
@@ -1360,6 +1488,14 @@
     "backend": "flash"
   },
   {
+    "target": "nemotron5-8b/mistral/vr200/n1",
+    "backend": "flash"
+  },
+  {
+    "target": "nemotron5-8b/mistral/vr200/n8",
+    "backend": "flash"
+  },
+  {
     "target": "nemotron5-8b/forge/a100/n1",
     "backend": "flash"
   },
@@ -1437,6 +1573,14 @@
   },
   {
     "target": "nemotron5-8b/forge/rtxpro6000/n8",
+    "backend": "flash"
+  },
+  {
+    "target": "nemotron5-8b/forge/vr200/n1",
+    "backend": "flash"
+  },
+  {
+    "target": "nemotron5-8b/forge/vr200/n8",
     "backend": "flash"
   },
   {
@@ -1520,6 +1664,14 @@
     "backend": "flash"
   },
   {
+    "target": "nemotron5-8b/nscale/vr200/n1",
+    "backend": "flash"
+  },
+  {
+    "target": "nemotron5-8b/nscale/vr200/n8",
+    "backend": "flash"
+  },
+  {
     "target": "nemotron5-8b/akamai/a100/n1",
     "backend": "flash"
   },
@@ -1597,6 +1749,14 @@
   },
   {
     "target": "nemotron5-8b/akamai/rtxpro6000/n8",
+    "backend": "flash"
+  },
+  {
+    "target": "nemotron5-8b/akamai/vr200/n1",
+    "backend": "flash"
+  },
+  {
+    "target": "nemotron5-8b/akamai/vr200/n8",
     "backend": "flash"
   }
 ]
