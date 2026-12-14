@@ -34,18 +34,18 @@ const (
 
 // isOnPremNICOverrideTarget reports whether the detected platform/architecture
 // pair is one the on-prem NIC-requesting overrides match: the ADR-075 NVL72
-// block (gb200, gb300, vr200) or the ADR-094 x86 HGX block (b200, b300). NIC
-// detection is gated on it so no other platform ever sees a detected name or
-// a detection event. Azure, Forge and TogetherAI also consume nicResourceName
-// (issue #583), but they fall back to nvidia.com/mlnxnics when it is unset, so
-// detecting a name there would change what a cluster that leaves the field
-// unset requests.
+// block (gb200, gb300, vera-rubin-nvl72) or the ADR-094 x86 HGX block (b200,
+// b300). NIC detection is gated on it so no other platform ever sees a
+// detected name or a detection event. Azure, Forge and TogetherAI also consume
+// nicResourceName (issue #583), but they fall back to nvidia.com/mlnxnics when
+// it is unset, so detecting a name there would change what a cluster that
+// leaves the field unset requests.
 func isOnPremNICOverrideTarget(platformName, gpuArch string) bool {
 	if platformName != platformOnPrem {
 		return false
 	}
 	switch gpuArch {
-	case "gb200", "gb300", "vr200", "b200", "b300":
+	case "gb200", "gb300", "vera-rubin-nvl72", "b200", "b300":
 		return true
 	}
 	return false
@@ -144,7 +144,7 @@ func resolveNICResourceName(
 	// A resolved count of zero is the opt-out, not a request for zero devices:
 	// the dep fragments gate their NIC block on a positive count, so no name
 	// detection could return would be requested, and the refusal event would
-	// tell a site to configure a NIC it declined. vr200 is the first
+	// tell a site to configure a NIC it declined. vera-rubin-nvl72 is the first
 	// architecture in the gate whose catalog default is zero.
 	if mlnxPerNode <= 0 {
 		return nicDetection{}

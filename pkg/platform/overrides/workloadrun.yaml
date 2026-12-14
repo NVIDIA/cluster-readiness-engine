@@ -5,10 +5,10 @@
 # Uses the same _lib/ fragments as catalog entries.
 # Template variables: .EntryName, .NodesPerJob, .GpusPerNode, .EnableMNNVL, .FrameworkType
 
-# --- GB200/GB300/VR200 (ComputeDomain + DRA) ---
+# --- GB200/GB300/Vera Rubin NVL72 (ComputeDomain + DRA) ---
 - when:
     gpuArchitecture:
-      in: [gb200, gb300, vr200]
+      in: [gb200, gb300, vera-rubin-nvl72]
   dependencies:
 {{ lib "deps/gb200-compute-domain-and-dra-torch.yaml" . | indent 2 }}
 
@@ -512,24 +512,24 @@
 {{ lib "nccl/mistral-ib-env.yaml" . | indent 12 }}
 {{- end }}
 
-# --- On-prem + GB200/GB300/VR200 (generic NVL72 runtime patch; ADR-075) ---
+# --- On-prem + GB200/GB300/Vera Rubin NVL72 (generic NVL72 runtime patch; ADR-075) ---
 # Portable IB env plus arm64/GPU taint tolerations; the NIC resource block is
 # injected only when spec.nicResourceName is set (count from mlnxPerNode).
 - when:
     platform:
       equals: onprem
     gpuArchitecture:
-      in: [gb200, gb300, vr200]
+      in: [gb200, gb300, vera-rubin-nvl72]
   dependencies:
 {{ lib "deps/onprem-gb200-gb300-runtime-patch-training.yaml" . | indent 2 }}
 
-# --- On-prem + GB200/GB300/VR200 (IB env vars, non-MPI only) ---
+# --- On-prem + GB200/GB300/Vera Rubin NVL72 (IB env vars, non-MPI only) ---
 {{- if ne .FrameworkType "mpi" }}
 - when:
     platform:
       equals: onprem
     gpuArchitecture:
-      in: [gb200, gb300, vr200]
+      in: [gb200, gb300, vera-rubin-nvl72]
   jobTemplate:
     spec:
       workload:

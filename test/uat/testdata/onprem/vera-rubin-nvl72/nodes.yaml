@@ -5,7 +5,8 @@
 # nvke-capll-t6 on driver 620.70.10.
 #
 # Key labels for NVCRE detection:
-#   nvidia.com/gpu.product: NVIDIA-VR-NVL72  -> GPU arch "vr200" (workflow_detect.go)
+#   nvidia.com/gpu.product: NVIDIA-VR-NVL72  -> GPU arch "vera-rubin-nvl72"
+#                                               (workflow_detect.go)
 #   nvidia.com/gpu.present: "true"           -> nvcrectl GPU discovery
 #
 # The providerID is LaunchLayer's, which nodePlatform does not recognise, so
@@ -13,19 +14,19 @@
 # architecture-only ComputeDomain block. That is what the real cluster does.
 #
 # The eight nvidia.com/sriov_resource_rail_* resources are the rail NICs. The
-# vr200 gpu-defaults entry sets mlnxPerNode: 0, so no override requests one:
-# cross-node traffic rides NVLink through the ComputeDomain, and a golden that
-# grew a NIC request would mean the fabric selection had changed.
+# vera-rubin-nvl72 gpu-defaults entry sets mlnxPerNode: 0, so no override
+# requests one: cross-node traffic rides NVLink through the ComputeDomain, and
+# a golden that grew a NIC request would mean the fabric selection had changed.
 ---
 apiVersion: v1
 kind: Node
 metadata:
-  name: onprem-vr200-node-01
+  name: onprem-vera-rubin-nvl72-node-01
   annotations:
     kwok.x-k8s.io/node: fake
   labels:
     kubernetes.io/arch: arm64
-    kubernetes.io/hostname: onprem-vr200-node-01
+    kubernetes.io/hostname: onprem-vera-rubin-nvl72-node-01
     kubernetes.io/os: linux
     nvidia.com/gpu.present: "true"
     nvidia.com/gpu.product: NVIDIA-VR-NVL72
@@ -73,12 +74,12 @@ status:
 apiVersion: v1
 kind: Node
 metadata:
-  name: onprem-vr200-node-02
+  name: onprem-vera-rubin-nvl72-node-02
   annotations:
     kwok.x-k8s.io/node: fake
   labels:
     kubernetes.io/arch: arm64
-    kubernetes.io/hostname: onprem-vr200-node-02
+    kubernetes.io/hostname: onprem-vera-rubin-nvl72-node-02
     kubernetes.io/os: linux
     nvidia.com/gpu.present: "true"
     nvidia.com/gpu.product: NVIDIA-VR-NVL72
