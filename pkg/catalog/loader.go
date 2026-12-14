@@ -147,6 +147,15 @@ type TemplateData struct {
 	// Templates use: {{ .GpusPerNode }}
 	GpusPerNode int32
 
+	// GpuRequestPerNode is the per-node quantity written into the GPU extended
+	// resource, as distinct from GpusPerNode, which is the rank count. A
+	// Certification has no per-run resource overrides, so the two are always
+	// equal here; the field exists because _lib/ fragments are shared with the
+	// WorkloadRun path, where a spec.resources entry can set the request
+	// independently of the ranks (including to zero).
+	// Templates use: {{ .GpuRequestPerNode }}
+	GpuRequestPerNode int32
+
 	// GpuResourceName is the Kubernetes extended resource name for GPU devices.
 	// Empty for catalog entries, so shared _lib/ fragments default to "nvidia.com/gpu".
 	GpuResourceName string
@@ -589,6 +598,7 @@ func buildTemplateData(config BuildConfig, configArch, variant string, meta entr
 		ImagePullSecrets:           config.ImagePullSecrets,
 		NodesPerJob:                config.NodesPerJob,
 		GpusPerNode:                config.GpusPerNode,
+		GpuRequestPerNode:          config.GpusPerNode,
 		MlnxPerNode:                config.MlnxPerNode,
 		NicResourceName:            config.NicResourceName,
 		Fabric:                     config.Fabric,

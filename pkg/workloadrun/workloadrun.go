@@ -438,17 +438,18 @@ func BuildWorkflowSpecForFabric(
 
 	// Build platform overrides.
 	overrideCfg := platform.OverrideConfig{
-		EntryName:       run.Name,
-		NodesPerJob:     controller.NodesPerJobForScale(spec.Orchestration, spec.NumNodes),
-		GpusPerNode:     procPerNode,
-		GpuResourceName: gpuResourceName,
-		MlnxPerNode:     mlnxPerNode,
-		NicResourceName: derefString(spec.NicResourceName),
-		Fabric:          fabric.Surfaced(),
-		EFAPerNode:      fabric.EFAPerNode,
-		EnableMNNVL:     enableMNNVL,
-		FrameworkType:   frameworkType,
-		UserEnv:         spec.Env,
+		EntryName:         run.Name,
+		NodesPerJob:       controller.NodesPerJobForScale(spec.Orchestration, spec.NumNodes),
+		GpusPerNode:       procPerNode,
+		GpuRequestPerNode: effectiveGPUs,
+		GpuResourceName:   gpuResourceName,
+		MlnxPerNode:       mlnxPerNode,
+		NicResourceName:   derefString(spec.NicResourceName),
+		Fabric:            fabric.Surfaced(),
+		EFAPerNode:        fabric.EFAPerNode,
+		EnableMNNVL:       enableMNNVL,
+		FrameworkType:     frameworkType,
+		UserEnv:           spec.Env,
 	}
 	wrOverrides := platform.BuildOverrides(overrideCfg)
 
@@ -530,17 +531,21 @@ func applyPlatformMPIArgsForFabric(
 		return
 	}
 	wrOverrides := platform.BuildOverrides(platform.OverrideConfig{
-		EntryName:       run.Name,
-		NodesPerJob:     controller.NodesPerJobForScale(run.Spec.Orchestration, run.Spec.NumNodes),
-		GpusPerNode:     gpusPerNode,
-		GpuResourceName: derefString(run.Spec.GpuResourceName),
-		MlnxPerNode:     mlnxPerNode,
-		NicResourceName: derefString(run.Spec.NicResourceName),
-		Fabric:          fabric.Surfaced(),
-		EFAPerNode:      fabric.EFAPerNode,
-		EnableMNNVL:     enableMNNVL,
-		FrameworkType:   frameworkType,
-		UserEnv:         run.Spec.Env,
+		EntryName:   run.Name,
+		NodesPerJob: controller.NodesPerJobForScale(run.Spec.Orchestration, run.Spec.NumNodes),
+		GpusPerNode: gpusPerNode,
+		// This path renders mpiArgs and env only, and it reads the raw
+		// per-node count rather than the effective request, so the two stay
+		// equal here and the rendered resource block is unchanged.
+		GpuRequestPerNode: gpusPerNode,
+		GpuResourceName:   derefString(run.Spec.GpuResourceName),
+		MlnxPerNode:       mlnxPerNode,
+		NicResourceName:   derefString(run.Spec.NicResourceName),
+		Fabric:            fabric.Surfaced(),
+		EFAPerNode:        fabric.EFAPerNode,
+		EnableMNNVL:       enableMNNVL,
+		FrameworkType:     frameworkType,
+		UserEnv:           run.Spec.Env,
 	})
 	octx := controller.OverrideContext{
 		Platform:        platformName,

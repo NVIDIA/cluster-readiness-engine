@@ -720,17 +720,18 @@ func (r *WorkloadRunReconciler) buildWorkflowSpecWithWarning(
 
 	// Build platform overrides.
 	overrideCfg := platform.OverrideConfig{
-		EntryName:       run.Name,
-		NodesPerJob:     nodesPerJob,
-		GpusPerNode:     procPerNode,
-		GpuResourceName: gpuResourceName,
-		MlnxPerNode:     mlnxPerNode,
-		NicResourceName: nicResourceName,
-		Fabric:          fabric.Surfaced(),
-		EFAPerNode:      fabric.EFAPerNode,
-		EnableMNNVL:     enableMNNVL,
-		FrameworkType:   frameworkType,
-		UserEnv:         spec.Env,
+		EntryName:         run.Name,
+		NodesPerJob:       nodesPerJob,
+		GpusPerNode:       procPerNode,
+		GpuRequestPerNode: effectiveGPUs,
+		GpuResourceName:   gpuResourceName,
+		MlnxPerNode:       mlnxPerNode,
+		NicResourceName:   nicResourceName,
+		Fabric:            fabric.Surfaced(),
+		EFAPerNode:        fabric.EFAPerNode,
+		EnableMNNVL:       enableMNNVL,
+		FrameworkType:     frameworkType,
+		UserEnv:           spec.Env,
 	}
 	wrOverrides := platform.BuildOverrides(overrideCfg)
 

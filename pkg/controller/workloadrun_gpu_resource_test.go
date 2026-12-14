@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"sort"
+	"strings"
 	"testing"
 
 	trainerv1alpha1 "github.com/kubeflow/trainer/v2/pkg/apis/trainer/v1alpha1"
@@ -283,4 +284,83 @@ func TestWorkloadRunCustomGPUOverridesAndCapacity(t *testing.T) {
 		require.Contains(t, err.Error(), "no node can supply the 4 nvidia.com/mig-1g.10gb")
 		require.Contains(t, err.Error(), "best available is 1")
 	})
+}
+
+// TestWorkloadRunOverrideKeepsExplicitZeroGPURequest pins the controller half
+// of the explicit-zero contract: buildWorkflowSpec must hand the platform
+// overrides the effective per-node request, not the rank count.
+//
+// TestWorkloadRunControllerGPUResourceName above reads only the TrainingRuntime
+// dependency, so it cannot see this. The AWS RTX PRO 6000 override is a
+// separate dependency carried in spec.overrides, and it was the one place where
+// the rank fallback turned a request for none of the selected resource into a
+// request for eight (reviewed on #660). pkg/platform pins the template side;
+// this pins the value the controller feeds it, which is the half an integration
+// golden would otherwise be the only witness to.
+func TestWorkloadRunOverrideKeepsExplicitZeroGPURequest(t *testing.T) {
+	zero := resource.MustParse("0")
+	run := &nvcrev1alpha1.WorkloadRun{
+		Name: "wr-zero-gpu", Namespace: testNS,
+		Spec: nvcrev1alpha1.WorkloadRunSpec{
+			Image:           testCustomWRImage,
+			NumNodes:        2,
+			GpusPerNode:     new(int32(8)),
+			GpuResourceName: new(testCustomMIGResource),
+			Resources: &corev1.ResourceRequirements{
+				Limits:   corev1.ResourceList{corev1.ResourceName(testCustomMIGResource): zero},
+				Requests: corev1.ResourceList{corev1.ResourceName(testCustomMIGResource): zero},
+			},
+			Framework: nvcrev1alpha1.FrameworkSpec{
+				MPI: &nvcrev1alpha1.MPIFramework{
+					MpirunPath: testCustomMPIRunPath,
+					Binary:     testCustomMPIBinary,
+				},
+			},
+		},
+	}
+
+	nodes := make([]client.Object, 0, 2)
+	for _, n := range []string{"rtx-node-01", "rtx-node-02"} {
+		nodes = append(nodes, &corev1.Node{
+			Name: n,
+			Labels: map[string]string{
+				GPUNodeLabel:       present,
+				gpuProductLabelKey: "NVIDIA-RTX-PRO-6000-Blackwell-Server-Edition",
+			},
+			Spec: corev1.NodeSpec{ProviderID: "aws:///us-east-1a/i-" + n},
+			Status: corev1.NodeStatus{
+				Allocatable: corev1.ResourceList{
+					corev1.ResourceName(testCustomMIGResource): resource.MustParse("8"),
+				},
+			},
+		})
+	}
+
+	scheme := runtime.NewScheme()
+	require.NoError(t, clientgoscheme.AddToScheme(scheme))
+	require.NoError(t, nvcrev1alpha1.AddToScheme(scheme))
+	c := fake.NewClientBuilder().WithScheme(scheme).WithObjects(nodes...).Build()
+	r := &WorkloadRunReconciler{Client: c, Scheme: scheme}
+
+	ws, err := r.buildWorkflowSpec(context.Background(), run)
+	require.NoError(t, err)
+
+	var deps string
+	for _, o := range ws.Overrides {
+		w, err := json.Marshal(o.When)
+		require.NoError(t, err)
+		if !strings.Contains(string(w), "rtxpro6000") || !strings.Contains(string(w), `"aws"`) {
+			continue
+		}
+		for _, d := range o.Dependencies {
+			deps += string(d.Raw)
+		}
+	}
+	require.NotEmpty(t, deps,
+		"no AWS RTX PRO 6000 override reached spec.overrides; the arm or its when clause moved")
+
+	require.Contains(t, deps, `"`+testCustomMIGResource+`":"0"`,
+		"an explicit zero must survive into the override's resource request")
+	require.NotContains(t, deps, `"`+testCustomMIGResource+`":"8"`,
+		"the rank fallback leaked into the override's GPU resource request")
 }

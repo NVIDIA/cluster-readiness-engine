@@ -22,8 +22,8 @@
                   - name: node
                     resources:
                       limits:
-                        {{ $gpuRes }}: "{{ .GpusPerNode }}"
+                        {{ $gpuRes }}: "{{ .GpuRequestPerNode }}"
                         vpc.amazonaws.com/efa: "{{ div (add (int .GpusPerNode) 1) 2 }}"
                       requests:
-                        {{ $gpuRes }}: "{{ .GpusPerNode }}"
+                        {{ $gpuRes }}: "{{ .GpuRequestPerNode }}"
                         vpc.amazonaws.com/efa: "{{ div (add (int .GpusPerNode) 1) 2 }}"
