@@ -23,10 +23,11 @@ followed them.
   Nemotron entry, in the on-prem NVL72 blocks of those entries and of the
   WorkloadRun overrides, and in the clique topology-key gate — which is
   `_lib/overrides/gb200-topology-key.yaml`, used by `compute/cutlass-gemm` and
-  `diagnostics/dcgm-level4`, and the block in `training/nemotron5-8b`. Without the
-  ComputeDomain the pod gets no IMEX channel, NCCL reports `MNNVL 0` and cross-node
-  collectives fall back to TCP; measured on a two-node tray, all-reduce went from
-  0.58 GB/s to 1030 GB/s once the architecture resolved. NIC resource
+  `diagnostics/dcgm-level4`, and the blocks in `training/nemotron5-8b` and
+  `training/nemotron5-56b`. Without the ComputeDomain the pod gets no IMEX channel,
+  NCCL reports `MNNVL 0` and cross-node collectives fall back to TCP; measured on a
+  two-node tray, all-reduce went from 0.58 GB/s to 1030 GB/s once the architecture
+  resolved. NIC resource
   auto-detection also admits VR200, so a site whose fabric does expose an RDMA
   device gets a request by setting `mlnxPerNode` alone.
 - AWS B300 (`p6-b300.48xlarge`) override for `training/nemotron5-8b`: 16
