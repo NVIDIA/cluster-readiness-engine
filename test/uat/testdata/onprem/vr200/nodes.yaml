@@ -1,0 +1,124 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+
+# KWOK-simulated Vera Rubin NVL72 GPU nodes, transcribed from the NKE cluster
+# nvke-capll-t6 on driver 620.70.10.
+#
+# Key labels for NVCRE detection:
+#   nvidia.com/gpu.product: NVIDIA-VR-NVL72  -> GPU arch "vr200" (workflow_detect.go)
+#   nvidia.com/gpu.present: "true"           -> nvcrectl GPU discovery
+#
+# The providerID is LaunchLayer's, which nodePlatform does not recognise, so
+# these detect as onprem and the ADR-075 NVL72 override applies on top of the
+# architecture-only ComputeDomain block. That is what the real cluster does.
+#
+# The eight nvidia.com/sriov_resource_rail_* resources are the rail NICs. The
+# vr200 gpu-defaults entry sets mlnxPerNode: 0, so no override requests one:
+# cross-node traffic rides NVLink through the ComputeDomain, and a golden that
+# grew a NIC request would mean the fabric selection had changed.
+---
+apiVersion: v1
+kind: Node
+metadata:
+  name: onprem-vr200-node-01
+  annotations:
+    kwok.x-k8s.io/node: fake
+  labels:
+    kubernetes.io/arch: arm64
+    kubernetes.io/hostname: onprem-vr200-node-01
+    kubernetes.io/os: linux
+    nvidia.com/gpu.present: "true"
+    nvidia.com/gpu.product: NVIDIA-VR-NVL72
+    nvidia.com/gpu.machine: VR-NVL72
+    nvidia.com/gpu.count: "4"
+    nvidia.com/gpu.family: rubin
+    nvidia.com/gpu.clique: b1e1967f-b194-417d-9029-a3161ac0698e.32796
+    nvidia.com/cuda.driver-version.full: 620.70.10
+spec:
+  providerID: "launchlayer://01a133ba-9b18-7d78-b2e3-fce79a00aba7/instance/00000000-0000-0000-0000-000000000001"
+status:
+  capacity:
+    cpu: "352"
+    memory: 1496217920Ki
+    nvidia.com/gpu: "4"
+    nvidia.com/sriov_resource_rail_0: "1"
+    nvidia.com/sriov_resource_rail_1: "1"
+    nvidia.com/sriov_resource_rail_2: "1"
+    nvidia.com/sriov_resource_rail_3: "1"
+    nvidia.com/sriov_resource_rail_4: "1"
+    nvidia.com/sriov_resource_rail_5: "1"
+    nvidia.com/sriov_resource_rail_6: "1"
+    nvidia.com/sriov_resource_rail_7: "1"
+    pods: "110"
+  allocatable:
+    cpu: "352"
+    memory: 1496217920Ki
+    nvidia.com/gpu: "4"
+    nvidia.com/sriov_resource_rail_0: "1"
+    nvidia.com/sriov_resource_rail_1: "1"
+    nvidia.com/sriov_resource_rail_2: "1"
+    nvidia.com/sriov_resource_rail_3: "1"
+    nvidia.com/sriov_resource_rail_4: "1"
+    nvidia.com/sriov_resource_rail_5: "1"
+    nvidia.com/sriov_resource_rail_6: "1"
+    nvidia.com/sriov_resource_rail_7: "1"
+    pods: "110"
+  conditions:
+  - type: Ready
+    status: "True"
+    reason: KubeletReady
+    message: kubelet is posting ready status
+  phase: Running
+---
+apiVersion: v1
+kind: Node
+metadata:
+  name: onprem-vr200-node-02
+  annotations:
+    kwok.x-k8s.io/node: fake
+  labels:
+    kubernetes.io/arch: arm64
+    kubernetes.io/hostname: onprem-vr200-node-02
+    kubernetes.io/os: linux
+    nvidia.com/gpu.present: "true"
+    nvidia.com/gpu.product: NVIDIA-VR-NVL72
+    nvidia.com/gpu.machine: VR-NVL72
+    nvidia.com/gpu.count: "4"
+    nvidia.com/gpu.family: rubin
+    nvidia.com/gpu.clique: b1e1967f-b194-417d-9029-a3161ac0698e.32796
+    nvidia.com/cuda.driver-version.full: 620.70.10
+spec:
+  providerID: "launchlayer://01a133ba-9b18-7d78-b2e3-fce79a00aba7/instance/00000000-0000-0000-0000-000000000002"
+status:
+  capacity:
+    cpu: "352"
+    memory: 1496185088Ki
+    nvidia.com/gpu: "4"
+    nvidia.com/sriov_resource_rail_0: "1"
+    nvidia.com/sriov_resource_rail_1: "1"
+    nvidia.com/sriov_resource_rail_2: "1"
+    nvidia.com/sriov_resource_rail_3: "1"
+    nvidia.com/sriov_resource_rail_4: "1"
+    nvidia.com/sriov_resource_rail_5: "1"
+    nvidia.com/sriov_resource_rail_6: "1"
+    nvidia.com/sriov_resource_rail_7: "1"
+    pods: "110"
+  allocatable:
+    cpu: "352"
+    memory: 1496185088Ki
+    nvidia.com/gpu: "4"
+    nvidia.com/sriov_resource_rail_0: "1"
+    nvidia.com/sriov_resource_rail_1: "1"
+    nvidia.com/sriov_resource_rail_2: "1"
+    nvidia.com/sriov_resource_rail_3: "1"
+    nvidia.com/sriov_resource_rail_4: "1"
+    nvidia.com/sriov_resource_rail_5: "1"
+    nvidia.com/sriov_resource_rail_6: "1"
+    nvidia.com/sriov_resource_rail_7: "1"
+    pods: "110"
+  conditions:
+  - type: Ready
+    status: "True"
+    reason: KubeletReady
+    message: kubelet is posting ready status
+  phase: Running

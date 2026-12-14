@@ -52,6 +52,14 @@ defaults:
   gb300:
     gpusPerNode: 4
     mlnxPerNode: 8
+  vr200:
+    # Vera Rubin NVL72 tray. Unlike its gb200/gb300 neighbours above, the trays
+    # seen so far advertise no RDMA extended resource at all
+    # (test/uat/testdata/onprem/vr200/nodes.yaml), so a non-zero default would
+    # request a device no node can satisfy. A site whose fabric does expose one
+    # sets mlnxPerNode explicitly, and detection resolves the name.
+    gpusPerNode: 4
+    mlnxPerNode: 0
   rtxpro6000:
     # GCP G4 and Akamai VM shapes vary in GPU count. Eight GPUs is the
     # architecture default; smaller nodes must set gpusPerNode explicitly

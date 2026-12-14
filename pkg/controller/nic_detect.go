@@ -11,8 +11,8 @@ import (
 	corev1 "k8s.io/api/core/v1"
 )
 
-// NIC resource auto-detection for the on-prem GB200/GB300 override (ADR-075)
-// and the on-prem x86 HGX B200/B300 override (ADR-094).
+// NIC resource auto-detection for the on-prem NVL72 override (ADR-075) and
+// the on-prem x86 HGX B200/B300 override (ADR-094).
 //
 // The override injects an RDMA NIC resource request only when a resource name
 // is known, and the name depends on the device plugin a site runs, so there is
@@ -34,7 +34,7 @@ const (
 
 // isOnPremNICOverrideTarget reports whether the detected platform/architecture
 // pair is one the on-prem NIC-requesting overrides match: the ADR-075 NVL72
-// block (gb200, gb300) or the ADR-094 x86 HGX block (b200, b300). NIC
+// block (gb200, gb300, vr200) or the ADR-094 x86 HGX block (b200, b300). NIC
 // detection is gated on it so no other platform ever sees a detected name or
 // a detection event. Azure, Forge and TogetherAI also consume nicResourceName
 // (issue #583), but they fall back to nvidia.com/mlnxnics when it is unset, so
@@ -45,7 +45,7 @@ func isOnPremNICOverrideTarget(platformName, gpuArch string) bool {
 		return false
 	}
 	switch gpuArch {
-	case "gb200", "gb300", "b200", "b300":
+	case "gb200", "gb300", "vr200", "b200", "b300":
 		return true
 	}
 	return false
@@ -66,7 +66,8 @@ type nicDetection struct {
 	// covers the requested count on every node" in nicDetectionMessage.
 	Present []string
 	// Required is the per-container request count candidates were qualified
-	// against: the resolved mlnxPerNode, floored at one.
+	// against: the resolved mlnxPerNode, which detection only runs for when
+	// it is positive.
 	Required int64
 	// Ran is true only when the field was unset and the on-prem NIC override
 	// gate matched, which is exactly when a zero-or-ambiguous result
@@ -126,12 +127,11 @@ func detectNICResource(nodes []corev1.Node, required int64) (name string, qualif
 // resolveNICResourceName resolves the effective NIC resource name the way
 // every consumer (both controllers and the CLI dry-run paths) must agree on:
 // the user-supplied field always wins; otherwise detection runs only for the
-// on-prem GB200/GB300 or x86 HGX B200/B300 target the overrides match, and only a single
-// candidate allocatable at the resolved mlnxPerNode count on every node is
-// used. mlnxPerNode must be the caller's fully resolved value (field or
-// catalog default), because that is exactly what the dep fragments request
-// per container; it is floored at one so a zero count still requires the
-// resource to be allocatable at all.
+// on-prem NVL72 or x86 HGX target the overrides match and only when a NIC is
+// actually wanted, and only a single candidate allocatable at the resolved
+// mlnxPerNode count on every node is used. mlnxPerNode must be the caller's
+// fully resolved value (field or catalog default), because that is exactly
+// what the dep fragments request per container.
 func resolveNICResourceName(
 	field *string, platformName, gpuArch string, nodes []corev1.Node, mlnxPerNode int32,
 ) nicDetection {
@@ -141,7 +141,15 @@ func resolveNICResourceName(
 	if !isOnPremNICOverrideTarget(platformName, gpuArch) {
 		return nicDetection{}
 	}
-	required := max(int64(mlnxPerNode), 1)
+	// A resolved count of zero is the opt-out, not a request for zero devices:
+	// the dep fragments gate their NIC block on a positive count, so no name
+	// detection could return would be requested, and the refusal event would
+	// tell a site to configure a NIC it declined. vr200 is the first
+	// architecture in the gate whose catalog default is zero.
+	if mlnxPerNode <= 0 {
+		return nicDetection{}
+	}
+	required := int64(mlnxPerNode)
 	name, qualifying, present := detectNICResource(nodes, required)
 	return nicDetection{
 		Name:       name,

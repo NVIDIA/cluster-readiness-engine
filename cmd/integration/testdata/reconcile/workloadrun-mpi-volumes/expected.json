@@ -498,7 +498,8 @@
             "gpuArchitecture": {
               "in": [
                 "gb200",
-                "gb300"
+                "gb300",
+                "vr200"
               ]
             }
           },
@@ -1379,7 +1380,8 @@
             "gpuArchitecture": {
               "in": [
                 "gb200",
-                "gb300"
+                "gb300",
+                "vr200"
               ]
             },
             "platform": {
@@ -1854,7 +1856,7 @@
         "appliedOverrides": [
           {
             "index": 0,
-            "when": "gpuArchitecture=in [gb200,gb300]",
+            "when": "gpuArchitecture=in [gb200,gb300,vr200]",
             "patches": "2 dependencies"
           },
           {

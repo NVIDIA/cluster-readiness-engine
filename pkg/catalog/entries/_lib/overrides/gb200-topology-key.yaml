@@ -3,7 +3,7 @@
 
 - when:
     gpuArchitecture:
-      in: [gb200, gb300]
+      in: [gb200, gb300, vr200]
   orchestration:
     topology:
       topologyKey: nvidia.com/gpu.clique
