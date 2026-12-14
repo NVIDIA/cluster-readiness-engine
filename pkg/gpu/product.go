@@ -28,9 +28,12 @@ func ProductLabelValue(name string) string {
 // productName device attribute format used on DRA-only platforms, which is
 // space-separated (e.g. "NVIDIA GB300"). It strips the "NVIDIA" prefix,
 // takes the first segment before any hyphen or space, and lowercases it.
-// RTX PRO 6000 keeps its full model name.
+// RTX PRO 6000 keeps its full model name. An architecture already in its
+// canonical form is returned unchanged, which for vera-rubin-nvl72 needs the
+// same handling as a product name because it too contains separators.
 // Examples: "NVIDIA-H100-80GB-HBM3" → "h100", "NVIDIA GB300" → "gb300",
-// and "NVIDIA-RTX-PRO-6000-Blackwell-Server-Edition" → "rtxpro6000".
+// "NVIDIA-RTX-PRO-6000-Blackwell-Server-Edition" → "rtxpro6000", and both
+// "NVIDIA-VR-NVL72" and "vera-rubin-nvl72" → "vera-rubin-nvl72".
 // Returns "" if the input is empty.
 func ParseProduct(product string) string {
 	if product == "" {
@@ -38,15 +41,21 @@ func ParseProduct(product string) string {
 	}
 	product = strings.TrimPrefix(product, "NVIDIA-")
 	product = strings.TrimPrefix(product, "NVIDIA ")
+	hyphenated := strings.ToUpper(strings.ReplaceAll(product, " ", "-"))
 	// RTX PRO product names contain separators within the model name. Preserve the
 	// model before the generic first-segment fallback (which would return rtx).
-	if strings.HasPrefix(strings.ToUpper(strings.ReplaceAll(product, " ", "-")), "RTX-PRO-6000") {
+	if strings.HasPrefix(hyphenated, "RTX-PRO-6000") {
 		return "rtxpro6000"
 	}
 	// Driver 620.70.06 onwards names the Vera Rubin board "VR NVL72", whose first
 	// segment is "VR" and names no architecture. One GPU model fills the board,
 	// so the board name identifies it, the way GB200 NVL72's own name does.
-	if strings.HasPrefix(strings.ToUpper(strings.ReplaceAll(product, " ", "-")), "VR-NVL72") {
+	//
+	// The architecture value is matched as well as the product name, because it
+	// is the first one that contains a separator: ParseGPUArchFlag normalizes
+	// --gpu-arch through here, so without this the flag would reduce to "vera"
+	// and be rejected as unknown.
+	if strings.HasPrefix(hyphenated, "VR-NVL72") || strings.HasPrefix(hyphenated, "VERA-RUBIN-NVL72") {
 		return "vera-rubin-nvl72"
 	}
 	if idx := strings.IndexAny(product, "- "); idx > 0 {
