@@ -360,7 +360,7 @@ spec:
   priority: 0
   resourceClaims:
   - name: compute-domain-channel
-    resourceClaimTemplateName: nccl-all-reduce-channel-80613-job
+    resourceClaimTemplateName: nccl-all-reduce-channel-1d291-job
   restartPolicy: OnFailure
   schedulerName: default-scheduler
   securityContext: {}
@@ -547,7 +547,7 @@ spec:
   priority: 0
   resourceClaims:
   - name: compute-domain-channel
-    resourceClaimTemplateName: nccl-all-reduce-channel-80613-job
+    resourceClaimTemplateName: nccl-all-reduce-channel-1d291-job
   restartPolicy: OnFailure
   schedulerName: default-scheduler
   securityContext: {}
