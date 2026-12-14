@@ -1,0 +1,10 @@
+{
+  "limits": {
+    "memory": "16Gi",
+    "nvidia.com/gpu-custom": "2"
+  },
+  "requests": {
+    "memory": "16Gi",
+    "nvidia.com/gpu-custom": "2"
+  }
+}

@@ -1,0 +1,4 @@
+# Omitting spec.resources with a custom gpuResourceName requests only the custom resource.
+gpusPerNode: 4
+gpuResourceName: nvidia.com/gpu-custom
+omitResources: true

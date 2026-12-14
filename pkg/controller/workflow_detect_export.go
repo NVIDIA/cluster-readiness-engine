@@ -263,6 +263,12 @@ func FabricNodes(nodes []corev1.Node, gpusPerNode int32) []corev1.Node {
 	return fabricNodes(nodes, gpusPerNode)
 }
 
+// FabricNodesForResource is the exported version of fabricNodesForResource for
+// the WorkloadRun CLI dry-run path when spec.gpuResourceName is set.
+func FabricNodesForResource(nodes []corev1.Node, gpusPerNode int32, gpuResource corev1.ResourceName) []corev1.Node {
+	return fabricNodesForResource(nodes, gpusPerNode, gpuResource)
+}
+
 // OverridesUseFabric is the exported version of overridesUseFabric, so
 // "workflow render --dry-run" decides whether to resolve the fabric exactly as
 // the Workflow controller does.

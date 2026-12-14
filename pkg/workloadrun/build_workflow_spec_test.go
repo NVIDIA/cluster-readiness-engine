@@ -6,14 +6,18 @@ package workloadrun
 import (
 	"encoding/json"
 	"sort"
+	"strings"
 	"testing"
 
 	trainerv1alpha1 "github.com/kubeflow/trainer/v2/pkg/apis/trainer/v1alpha1"
 	"github.com/stretchr/testify/require"
 	corev1 "k8s.io/api/core/v1"
+	"k8s.io/apimachinery/pkg/api/resource"
+	"k8s.io/utils/ptr"
 	"sigs.k8s.io/yaml"
 
 	nvcrev1alpha1 "github.com/NVIDIA/cluster-readiness-engine/api/v1alpha1"
+	"github.com/NVIDIA/cluster-readiness-engine/pkg/controller"
 	"github.com/NVIDIA/cluster-readiness-engine/pkg/testutil"
 )
 
@@ -459,4 +463,61 @@ func TestValidateExecFramework(t *testing.T) {
 		tc.Actual = string(b) + "\n"
 		return nil
 	})
+}
+
+// TestBuildWorkflowSpecKeepsExplicitZeroGPURequest pins that the render path
+// agrees with the controller about an explicit zero on a custom GPU resource.
+//
+// The cases above deliberately omit the platform override block, so none of
+// them sees this. It needs its own test because the render path and the
+// controller each build their own OverrideConfig: they resolve the effective
+// request with the same helper but wire it in separately, so one can be fixed
+// and the other left behind, and the only symptom would be "nvcrectl
+// workloadrun render" disagreeing with what the cluster does. The controller
+// half is pinned by TestWorkloadRunOverrideKeepsExplicitZeroGPURequest.
+func TestBuildWorkflowSpecKeepsExplicitZeroGPURequest(t *testing.T) {
+	const customRes = "nvidia.com/mig-1g.10gb"
+	zero := resource.MustParse("0")
+
+	run := &nvcrev1alpha1.WorkloadRun{
+		Name: "wr-zero-gpu", Namespace: "default",
+		Spec: nvcrev1alpha1.WorkloadRunSpec{
+			Image:           "nvcr.io/nvidia/pytorch:26.01-py3",
+			NumNodes:        2,
+			GpusPerNode:     new(int32(8)),
+			GpuResourceName: ptr.To(customRes),
+			Resources: &corev1.ResourceRequirements{
+				Limits:   corev1.ResourceList{corev1.ResourceName(customRes): zero},
+				Requests: corev1.ResourceList{corev1.ResourceName(customRes): zero},
+			},
+			Framework: nvcrev1alpha1.FrameworkSpec{
+				MPI: &nvcrev1alpha1.MPIFramework{
+					MpirunPath: "/usr/local/mpi/bin/mpirun",
+					Binary:     "/usr/local/bin/all_reduce_perf_mpi",
+				},
+			},
+		},
+	}
+
+	ws, err := BuildWorkflowSpecForFabric(run, 8, 0, false, "mpi", controller.FabricResolution{})
+	require.NoError(t, err)
+
+	var deps string
+	for _, o := range ws.Overrides {
+		w, err := json.Marshal(o.When)
+		require.NoError(t, err)
+		if !strings.Contains(string(w), "rtxpro6000") || !strings.Contains(string(w), `"aws"`) {
+			continue
+		}
+		for _, d := range o.Dependencies {
+			deps += string(d.Raw)
+		}
+	}
+	require.NotEmpty(t, deps,
+		"no AWS RTX PRO 6000 override rendered; the arm or its when clause moved")
+
+	require.Contains(t, deps, `"`+customRes+`":"0"`,
+		"render must keep an explicit zero, as the controller does")
+	require.NotContains(t, deps, `"`+customRes+`":"8"`,
+		"the rank fallback leaked into the rendered GPU resource request")
 }

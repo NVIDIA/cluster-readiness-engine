@@ -1,0 +1,8 @@
+{
+  "limits": {
+    "nvidia.com/gpu-custom": "4"
+  },
+  "requests": {
+    "nvidia.com/gpu-custom": "4"
+  }
+}

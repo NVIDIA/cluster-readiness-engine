@@ -360,17 +360,26 @@ func BuildWorkflowSpecForFabric(
 		})
 	}
 
+	gpuResourceName := derefString(spec.GpuResourceName)
+	gpuRes := platform.ResolveGPUResourceName(gpuResourceName)
+	effectiveGPUs := platform.EffectiveGPURequest(spec.Resources, gpusPerNode, gpuRes)
+	procPerNode := effectiveGPUs
+	if procPerNode <= 0 {
+		procPerNode = gpusPerNode
+	}
+
 	// Build runtime dependency.
 	rtCfg := platform.RuntimeConfig{
-		EntryName:      run.Name,
-		Image:          spec.Image,
-		NodesPerJob:    controller.NodesPerJobForScale(spec.Orchestration, spec.NumNodes),
-		GpusPerNode:    gpusPerNode,
-		Env:            mergedEnv,
-		Volumes:        volumes,
-		VolumeMounts:   volumeMounts,
-		InitContainers: spec.InitContainers,
-		Resources:      spec.Resources,
+		EntryName:       run.Name,
+		Image:           spec.Image,
+		NodesPerJob:     controller.NodesPerJobForScale(spec.Orchestration, spec.NumNodes),
+		GpusPerNode:     procPerNode,
+		GpuResourceName: gpuResourceName,
+		Env:             mergedEnv,
+		Volumes:         volumes,
+		VolumeMounts:    volumeMounts,
+		InitContainers:  spec.InitContainers,
+		Resources:       spec.Resources,
 	}
 	if spec.GangScheduler != nil {
 		rtCfg.GangSchedulerName = spec.GangScheduler.SchedulerName
@@ -395,7 +404,7 @@ func BuildWorkflowSpecForFabric(
 	}
 
 	// Build JobTemplate.
-	jobTemplate := buildCLIJobTemplate(run, frameworkType, gpusPerNode, mergedEnv)
+	jobTemplate := buildCLIJobTemplate(run, frameworkType, procPerNode, mergedEnv)
 
 	// Build OrchestrationSpec.
 	orch := &nvcrev1alpha1.OrchestrationSpec{
@@ -429,16 +438,18 @@ func BuildWorkflowSpecForFabric(
 
 	// Build platform overrides.
 	overrideCfg := platform.OverrideConfig{
-		EntryName:       run.Name,
-		NodesPerJob:     controller.NodesPerJobForScale(spec.Orchestration, spec.NumNodes),
-		GpusPerNode:     gpusPerNode,
-		MlnxPerNode:     mlnxPerNode,
-		NicResourceName: derefString(spec.NicResourceName),
-		Fabric:          fabric.Surfaced(),
-		EFAPerNode:      fabric.EFAPerNode,
-		EnableMNNVL:     enableMNNVL,
-		FrameworkType:   frameworkType,
-		UserEnv:         spec.Env,
+		EntryName:         run.Name,
+		NodesPerJob:       controller.NodesPerJobForScale(spec.Orchestration, spec.NumNodes),
+		GpusPerNode:       procPerNode,
+		GpuRequestPerNode: effectiveGPUs,
+		GpuResourceName:   gpuResourceName,
+		MlnxPerNode:       mlnxPerNode,
+		NicResourceName:   derefString(spec.NicResourceName),
+		Fabric:            fabric.Surfaced(),
+		EFAPerNode:        fabric.EFAPerNode,
+		EnableMNNVL:       enableMNNVL,
+		FrameworkType:     frameworkType,
+		UserEnv:           spec.Env,
 	}
 	wrOverrides := platform.BuildOverrides(overrideCfg)
 
@@ -520,16 +531,21 @@ func applyPlatformMPIArgsForFabric(
 		return
 	}
 	wrOverrides := platform.BuildOverrides(platform.OverrideConfig{
-		EntryName:       run.Name,
-		NodesPerJob:     controller.NodesPerJobForScale(run.Spec.Orchestration, run.Spec.NumNodes),
-		GpusPerNode:     gpusPerNode,
-		MlnxPerNode:     mlnxPerNode,
-		NicResourceName: derefString(run.Spec.NicResourceName),
-		Fabric:          fabric.Surfaced(),
-		EFAPerNode:      fabric.EFAPerNode,
-		EnableMNNVL:     enableMNNVL,
-		FrameworkType:   frameworkType,
-		UserEnv:         run.Spec.Env,
+		EntryName:   run.Name,
+		NodesPerJob: controller.NodesPerJobForScale(run.Spec.Orchestration, run.Spec.NumNodes),
+		GpusPerNode: gpusPerNode,
+		// This path renders mpiArgs and env only, and it reads the raw
+		// per-node count rather than the effective request, so the two stay
+		// equal here and the rendered resource block is unchanged.
+		GpuRequestPerNode: gpusPerNode,
+		GpuResourceName:   derefString(run.Spec.GpuResourceName),
+		MlnxPerNode:       mlnxPerNode,
+		NicResourceName:   derefString(run.Spec.NicResourceName),
+		Fabric:            fabric.Surfaced(),
+		EFAPerNode:        fabric.EFAPerNode,
+		EnableMNNVL:       enableMNNVL,
+		FrameworkType:     frameworkType,
+		UserEnv:           run.Spec.Env,
 	})
 	octx := controller.OverrideContext{
 		Platform:        platformName,
@@ -754,8 +770,10 @@ func runWorkloadRunRenderDryRun(
 	// is otherwise detected from them.
 	// Resolved on the nodes the Workflow runs the job on, as the WorkloadRun
 	// controller resolves it.
+	gpuRes := platform.ResolveGPUResourceName(derefString(run.Spec.GpuResourceName))
+	effectiveGPUs := platform.EffectiveGPURequest(run.Spec.Resources, gpusPerNode, gpuRes)
 	fabric, err := render.ResolveDryRunFabric(ctx, c, run.Spec.Fabric, effectivePlatform, gpuArch,
-		controller.FabricNodes(nodes, gpusPerNode), os.Stderr)
+		controller.FabricNodesForResource(nodes, effectiveGPUs, gpuRes), os.Stderr)
 	if err != nil {
 		return err
 	}
@@ -1607,6 +1625,13 @@ func readWorkloadRun(file string) (*nvcrev1alpha1.WorkloadRun, error) {
 	// networkAttachments: the CRD rules, mirrored for the offline path.
 	if err := validateWRNetworkAttachments(&run.Spec); err != nil {
 		return nil, fmt.Errorf("workloadrun %s: %w", run.Name, err)
+	}
+
+	// gpuResourceName: the CRD extended-resource rules, mirrored for the offline path.
+	if run.Spec.GpuResourceName != nil {
+		if err := platform.ValidateExtendedResourceName("gpuResourceName", *run.Spec.GpuResourceName); err != nil {
+			return nil, fmt.Errorf("workloadrun %s: %w", run.Name, err)
+		}
 	}
 
 	return &run, nil

@@ -167,6 +167,9 @@ func (r *WorkloadRunReconciler) Reconcile(ctx context.Context, req ctrl.Request)
 		if notes.archFallbackMessage != "" {
 			r.warnf(&run, ReasonGPUArchitectureDefaults, "%s", notes.archFallbackMessage)
 		}
+		if notes.capacityExclusionMessage != "" {
+			r.warnf(&run, "InsufficientGPUCapacity", "%s", notes.capacityExclusionMessage)
+		}
 		if notes.fabric.Notice != "" {
 			r.normalf(&run, ReasonFabricDetection, "%s", notes.fabric.Notice)
 		}
@@ -514,6 +517,10 @@ func settleUserFabricOverrides(
 type wrBuildNotes struct {
 	// archFallbackMessage is the GPUArchitectureDefaults message, or "".
 	archFallbackMessage string
+	// capacityExclusionMessage is the InsufficientGPUCapacity warning when a
+	// custom gpuResourceName run excludes under-capacity nodes before creating
+	// the Workflow, or "".
+	capacityExclusionMessage string
 	// fabric is the resolved fabric (ADR-110).
 	fabric FabricResolution
 }
@@ -598,10 +605,19 @@ func (r *WorkloadRunReconciler) buildWorkflowSpecWithWarning(
 		enableMNNVL = *spec.EnableMNNVL
 	}
 
-	// Resolved on the nodes the Workflow will run the job on, as a
-	// Certification resolves it: the primary architecture's nodes with the
-	// GPUs the run requests.
-	fabric, err := r.resolveWRFabric(ctx, spec, detectedPlatform, gpuArch, fabricNodes(nodes, gpusPerNode))
+	gpuResourceName, gpuRes, effectiveGPUs, procPerNode := resolveWRGPUResource(spec, gpusPerNode)
+
+	// Workflow-tier capacity exclusion only inspects nvidia.com/gpu because
+	// WorkflowSpec has no gpuResourceName field. For custom GPU resources,
+	// filter under-capacity nodes here so default Pinned placement never pins
+	// a job onto a host that cannot satisfy the request (ADR-112).
+	capacityExcluded, capacityExclusionMessage, err := checkCustomGPUCapacity(nodes, gpuRes, effectiveGPUs)
+	if err != nil {
+		return nil, wrBuildNotes{}, err
+	}
+
+	fabric, err := r.resolveWRFabric(ctx, spec, detectedPlatform, gpuArch,
+		fabricNodesForResource(nodes, effectiveGPUs, gpuRes))
 	if err != nil {
 		return nil, wrBuildNotes{}, err
 	}
@@ -656,15 +672,16 @@ func (r *WorkloadRunReconciler) buildWorkflowSpecWithWarning(
 
 	// Build runtime dependency.
 	rtCfg := platform.RuntimeConfig{
-		EntryName:      run.Name,
-		Image:          spec.Image,
-		NodesPerJob:    nodesPerJob,
-		GpusPerNode:    gpusPerNode,
-		Env:            mergedEnv,
-		Volumes:        volumes,
-		VolumeMounts:   volumeMounts,
-		InitContainers: spec.InitContainers,
-		Resources:      spec.Resources,
+		EntryName:       run.Name,
+		Image:           spec.Image,
+		NodesPerJob:     nodesPerJob,
+		GpusPerNode:     procPerNode,
+		GpuResourceName: gpuResourceName,
+		Env:             mergedEnv,
+		Volumes:         volumes,
+		VolumeMounts:    volumeMounts,
+		InitContainers:  spec.InitContainers,
+		Resources:       spec.Resources,
 	}
 	if spec.GangScheduler != nil {
 		rtCfg.GangSchedulerName = spec.GangScheduler.SchedulerName
@@ -697,19 +714,24 @@ func (r *WorkloadRunReconciler) buildWorkflowSpecWithWarning(
 
 	// Build OrchestrationSpec.
 	orch := buildWROrchestration(spec)
+	if len(capacityExcluded) > 0 {
+		orch.Target = excludeNodesFromTarget(orch.Target, capacityExcluded)
+	}
 
 	// Build platform overrides.
 	overrideCfg := platform.OverrideConfig{
-		EntryName:       run.Name,
-		NodesPerJob:     nodesPerJob,
-		GpusPerNode:     gpusPerNode,
-		MlnxPerNode:     mlnxPerNode,
-		NicResourceName: nicResourceName,
-		Fabric:          fabric.Surfaced(),
-		EFAPerNode:      fabric.EFAPerNode,
-		EnableMNNVL:     enableMNNVL,
-		FrameworkType:   frameworkType,
-		UserEnv:         spec.Env,
+		EntryName:         run.Name,
+		NodesPerJob:       nodesPerJob,
+		GpusPerNode:       procPerNode,
+		GpuRequestPerNode: effectiveGPUs,
+		GpuResourceName:   gpuResourceName,
+		MlnxPerNode:       mlnxPerNode,
+		NicResourceName:   nicResourceName,
+		Fabric:            fabric.Surfaced(),
+		EFAPerNode:        fabric.EFAPerNode,
+		EnableMNNVL:       enableMNNVL,
+		FrameworkType:     frameworkType,
+		UserEnv:           spec.Env,
 	}
 	wrOverrides := platform.BuildOverrides(overrideCfg)
 
@@ -742,7 +764,7 @@ func (r *WorkloadRunReconciler) buildWorkflowSpecWithWarning(
 	applyWRPreTemplateOverrides(spec, wrOverrides, octx)
 
 	// Build JobTemplate.
-	jobTemplate := r.buildJobTemplate(run, frameworkType, gpusPerNode, mergedEnv)
+	jobTemplate := r.buildJobTemplate(run, frameworkType, procPerNode, mergedEnv)
 
 	// Post-template overrides: modify the built job template before the
 	// Workflow CR is created so changes are stored in well-known fields
@@ -781,7 +803,11 @@ func (r *WorkloadRunReconciler) buildWorkflowSpecWithWarning(
 		return nil, wrBuildNotes{}, err
 	}
 
-	return workflowSpec, wrBuildNotes{archFallbackMessage: archFallbackMessage, fabric: fabric}, nil
+	return workflowSpec, wrBuildNotes{
+		archFallbackMessage:      archFallbackMessage,
+		capacityExclusionMessage: capacityExclusionMessage,
+		fabric:                   fabric,
+	}, nil
 }
 
 // buildJobTemplate constructs the JobTemplateSpec for the workload.
@@ -982,6 +1008,84 @@ func buildWROrchestration(spec *nvcrev1alpha1.WorkloadRunSpec) *nvcrev1alpha1.Or
 		orch.Execution.TimeoutPerJob = resolveWRTimeout("")
 	}
 	return orch
+}
+
+// resolveWRGPUResource resolves the GPU extended resource name, the effective
+// per-node GPU request (honouring explicit spec.resources entries), and the
+// per-node rank count for job templates and runtime mlPolicy.
+func resolveWRGPUResource(
+	spec *nvcrev1alpha1.WorkloadRunSpec, gpusPerNode int32,
+) (string, corev1.ResourceName, int32, int32) {
+	gpuResourceName := ""
+	if spec.GpuResourceName != nil {
+		gpuResourceName = *spec.GpuResourceName
+	}
+	gpuRes := platform.ResolveGPUResourceName(gpuResourceName)
+	effectiveGPUs := platform.EffectiveGPURequest(spec.Resources, gpusPerNode, gpuRes)
+	procPerNode := effectiveGPUs
+	if procPerNode <= 0 {
+		procPerNode = gpusPerNode
+	}
+	return gpuResourceName, gpuRes, effectiveGPUs, procPerNode
+}
+
+// checkCustomGPUCapacity filters out under-capacity nodes for a custom
+// gpuResourceName before the Workflow is created (ADR-112). It is a no-op for
+// the default nvidia.com/gpu resource, which the Workflow controller already
+// checks.
+func checkCustomGPUCapacity(
+	nodes []corev1.Node, gpuRes corev1.ResourceName, effectiveGPUs int32,
+) ([]gpuCapacityExclusion, string, error) {
+	if gpuRes == platform.DefaultGPUResourceName || len(nodes) == 0 || effectiveGPUs <= 0 {
+		return nil, "", nil
+	}
+	_, archNodes := detectGPUArchConsistent(nodes)
+	capableNodes, excluded := filterNodesByResourceCapacity(archNodes, gpuRes, effectiveGPUs)
+	if len(excluded) == 0 {
+		return nil, "", nil
+	}
+	if len(capableNodes) == 0 {
+		return nil, "", fmt.Errorf(
+			"no node can supply the %d %s the workload requests per node; best available is %d",
+			effectiveGPUs, gpuRes, maxAllocatableGPUs(excluded))
+	}
+	msg := fmt.Sprintf(
+		"Excluded %d node(s) with fewer than %d allocatable %s: %s",
+		len(excluded), effectiveGPUs, gpuRes, gpuShortfallDetail(excluded))
+	return excluded, msg, nil
+}
+
+// excludeNodesFromTarget returns a copy of target that excludes every node in
+// excluded via both NodeNames filtering (when set) and a kubernetes.io/hostname
+// NotIn matchExpression.
+func excludeNodesFromTarget(target *nvcrev1alpha1.TargetSpec, excluded []gpuCapacityExclusion) *nvcrev1alpha1.TargetSpec {
+	var out *nvcrev1alpha1.TargetSpec
+	if target != nil {
+		out = target.DeepCopy()
+	} else {
+		out = &nvcrev1alpha1.TargetSpec{}
+	}
+	excludedSet := make(map[string]struct{}, len(excluded))
+	excludedNames := make([]string, 0, len(excluded))
+	for _, e := range excluded {
+		excludedSet[e.Node] = struct{}{}
+		excludedNames = append(excludedNames, e.Node)
+	}
+	if len(out.NodeNames) > 0 {
+		kept := make([]string, 0, len(out.NodeNames))
+		for _, n := range out.NodeNames {
+			if _, drop := excludedSet[n]; !drop {
+				kept = append(kept, n)
+			}
+		}
+		out.NodeNames = kept
+	}
+	out.MatchExpressions = append(out.MatchExpressions, corev1.NodeSelectorRequirement{
+		Key:      corev1.LabelHostname,
+		Operator: corev1.NodeSelectorOpNotIn,
+		Values:   excludedNames,
+	})
+	return out
 }
 
 // condIsTrue checks if a condition type is True.

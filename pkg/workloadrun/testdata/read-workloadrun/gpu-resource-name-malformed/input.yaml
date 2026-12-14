@@ -1,0 +1,15 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+
+# gpuResourceName must be a fully qualified extended resource name (<domain>/<name>).
+apiVersion: nvcre.nvidia.com/v1alpha1
+kind: WorkloadRun
+metadata:
+  name: wr-gpures-bad
+spec:
+  image: nvcr.io/nvidia/pytorch:24.01-py3
+  numNodes: 1
+  gpuResourceName: gpu
+  framework:
+    exec:
+      command: ["echo"]

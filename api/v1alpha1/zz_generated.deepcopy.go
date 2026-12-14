@@ -2673,6 +2673,11 @@ func (in *WorkloadRunSpec) DeepCopyInto(out *WorkloadRunSpec) {
 		*out = new(int32)
 		**out = **in
 	}
+	if in.GpuResourceName != nil {
+		in, out := &in.GpuResourceName, &out.GpuResourceName
+		*out = new(string)
+		**out = **in
+	}
 	if in.MlnxPerNode != nil {
 		in, out := &in.MlnxPerNode, &out.MlnxPerNode
 		*out = new(int32)

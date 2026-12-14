@@ -1,0 +1,4 @@
+# MIG mixed-mode profile resource name requested without nvidia.com/gpu.
+gpusPerNode: 1
+gpuResourceName: nvidia.com/mig-1g.10gb
+omitResources: true

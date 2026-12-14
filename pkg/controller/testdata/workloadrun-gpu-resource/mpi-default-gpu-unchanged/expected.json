@@ -1,0 +1,8 @@
+{
+  "node": [
+    "limits/memory=32Gi",
+    "limits/nvidia.com/gpu=8",
+    "requests/memory=32Gi",
+    "requests/nvidia.com/gpu=8"
+  ]
+}

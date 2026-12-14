@@ -1,0 +1,6 @@
+{
+  "node": [
+    "limits/nvidia.com/gpu-custom=1",
+    "requests/nvidia.com/gpu-custom=1"
+  ]
+}

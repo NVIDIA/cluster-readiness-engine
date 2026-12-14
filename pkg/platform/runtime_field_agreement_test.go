@@ -67,6 +67,10 @@ var fieldProbes = map[string]fieldProbe{
 		set:      func(c *RuntimeConfig) { c.GpusPerNode = 1337 },
 		sentinel: "1337",
 	},
+	"GpuResourceName": {
+		set:      func(c *RuntimeConfig) { c.GpuResourceName = "agree.example.com/gpu" },
+		sentinel: "agree.example.com/gpu",
+	},
 	"Env": {
 		set:      func(c *RuntimeConfig) { c.Env = []corev1.EnvVar{{Name: "AGREE_SENTINEL_ENV", Value: "1"}} },
 		sentinel: "AGREE_SENTINEL_ENV",

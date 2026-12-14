@@ -1,0 +1,8 @@
+# Explicit zero for a custom gpuResourceName is preserved without injecting nvidia.com/gpu.
+gpusPerNode: 4
+gpuResourceName: nvidia.com/gpu-custom
+resources:
+  limits:
+    nvidia.com/gpu-custom: "0"
+  requests:
+    nvidia.com/gpu-custom: "0"

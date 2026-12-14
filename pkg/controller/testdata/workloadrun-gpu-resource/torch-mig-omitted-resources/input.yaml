@@ -1,0 +1,23 @@
+# Torch WorkloadRun with a MIG profile gpuResourceName and omitted resources
+# requests only the MIG profile at gpusPerNode.
+nodes:
+  - metadata:
+      name: mig-node-01
+      labels:
+        nvidia.com/gpu.present: "true"
+        nvidia.com/gpu.product: NVIDIA-H100-80GB-HBM3
+    status:
+      allocatable:
+        nvidia.com/mig-1g.10gb: "7"
+run:
+  metadata:
+    name: wr-mig-torch
+    namespace: default
+  spec:
+    image: nvcr.io/nvidia/pytorch:26.01-py3
+    numNodes: 1
+    gpusPerNode: 1
+    gpuResourceName: nvidia.com/mig-1g.10gb
+    framework:
+      torch:
+        script: /workspace/train.py
