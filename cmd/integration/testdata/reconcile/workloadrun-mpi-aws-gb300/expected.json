@@ -360,7 +360,8 @@
             "gpuArchitecture": {
               "in": [
                 "gb200",
-                "gb300"
+                "gb300",
+                "vera-rubin-nvl72"
               ]
             }
           },
@@ -1241,7 +1242,8 @@
             "gpuArchitecture": {
               "in": [
                 "gb200",
-                "gb300"
+                "gb300",
+                "vera-rubin-nvl72"
               ]
             },
             "platform": {
@@ -1716,7 +1718,7 @@
         "appliedOverrides": [
           {
             "index": 0,
-            "when": "gpuArchitecture=in [gb200,gb300]",
+            "when": "gpuArchitecture=in [gb200,gb300,vera-rubin-nvl72]",
             "patches": "2 dependencies"
           },
           {

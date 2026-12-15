@@ -19,5 +19,6 @@
   "oci-gb300",
   "oci-h100",
   "onprem-b300",
-  "onprem-gb300"
+  "onprem-gb300",
+  "onprem-vera-rubin-nvl72"
 ]

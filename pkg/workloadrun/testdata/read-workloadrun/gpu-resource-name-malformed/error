@@ -1,0 +1,1 @@
+workloadrun wr-gpures-bad: gpuResourceName "gpu" must be a fully qualified extended resource name (<domain>/<name>)

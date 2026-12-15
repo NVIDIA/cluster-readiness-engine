@@ -15,8 +15,25 @@ followed them.
 
 ## [Unreleased]
 
+## [0.16.0] - 2026-12-14
+
 ### Added
 
+- `vera-rubin-nvl72` (Vera Rubin NVL72) is a recognised GPU architecture.
+  `gpu-defaults.yaml` sizes it at four GPUs per node and no NIC,
+  `DefaultEnableMNNVL` returns true for it, and it joins GB200/GB300 in the
+  ComputeDomain blocks of every NCCL and Nemotron entry, in the on-prem NVL72
+  blocks of those entries and of the WorkloadRun overrides, and in the clique
+  topology-key gate — which is `_lib/overrides/gb200-topology-key.yaml`, used by
+  `compute/cutlass-gemm` and `diagnostics/dcgm-level4`, and the blocks in
+  `training/nemotron5-8b` and `training/nemotron5-56b`. Without the ComputeDomain
+  the pod gets no IMEX channel, NCCL reports `MNNVL 0` and cross-node collectives
+  fall back to TCP; measured on a two-node tray, all-reduce went from 0.58 GB/s to
+  1030 GB/s once the architecture resolved. NIC resource auto-detection also
+  admits it, so a site whose fabric does expose an RDMA device gets a request by
+  setting `mlnxPerNode` alone. The value matches AICR's `vera-rubin-nvl72`
+  accelerator; `vr200`, which this architecture briefly carried before release,
+  is not accepted.
 - AWS B300 (`p6-b300.48xlarge`) override for `training/nemotron5-8b`: 16
   `vpc.amazonaws.com/efa` devices per worker, the H100 EFA transport env plus
   `NCCL_NET_PLUGIN=ofi`, and NGC PyTorch `26.04-py3` pinned by digest on the trainer
@@ -26,6 +43,22 @@ followed them.
 
 ### Fixed
 
+- A retrying worker's failure evidence survives the retry (#649). The controller
+  captures the first observed non-zero previous termination of a non-MPI worker
+  while its TrainJob is still running, so the exit code and the log marker stay in
+  the report when Kubernetes removes the worker after the retry limit. A successful
+  retry or a checkpoint restart clears the early observation.
+  `Job.status.failureLog` gains an optional `containerID` naming the terminated
+  container instance; log recovery completes an existing record only while that ID
+  still matches, so one pod's tail cannot be attributed to another's failure.
+- `NVIDIA-VR-NVL72`, the name driver 620.70.06 and later report, parsed to the
+  architecture `vr`, because the first segment of that product name names no
+  architecture — the same shape as RTX PRO 6000. It now parses to
+  `vera-rubin-nvl72`.
+- NIC resource auto-detection no longer runs when the resolved `mlnxPerNode` is
+  zero. A zero count is the opt-out: the dependency fragments request nothing at
+  that count, so the only effect was a `NICResourceDetection` event telling a
+  site to configure a NIC it had declined.
 - `nvcrectl workloadrun status -o json` writes `"failedNodes": []` when the
   run recorded no failed node, instead of leaving the key out (#643). An
   absent key reads as "unknown", not "none", and every other `failedNodes`
@@ -1202,6 +1235,10 @@ failed node with a reason.
 - Certification and WorkloadRun specs are immutable after creation (#240)
 - `spec.env` is passed to MPI containers instead of silently dropped (#230)
 
+[0.16.0]: https://github.com/NVIDIA/cluster-readiness-engine/releases/tag/v0.16.0
+[0.15.0]: https://github.com/NVIDIA/cluster-readiness-engine/releases/tag/v0.15.0
+[0.14.0]: https://github.com/NVIDIA/cluster-readiness-engine/releases/tag/v0.14.0
+[0.13.0]: https://github.com/NVIDIA/cluster-readiness-engine/releases/tag/v0.13.0
 [0.12.0]: https://github.com/NVIDIA/cluster-readiness-engine/releases/tag/v0.12.0
 [0.11.0]: https://github.com/NVIDIA/cluster-readiness-engine/releases/tag/v0.11.0
 [0.10.0]: https://github.com/NVIDIA/cluster-readiness-engine/releases/tag/v0.10.0

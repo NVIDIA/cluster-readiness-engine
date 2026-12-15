@@ -1,0 +1,9 @@
+# Setting spec.resources with memory only and a custom gpuResourceName fills in
+# only the custom resource and never injects nvidia.com/gpu.
+gpusPerNode: 2
+gpuResourceName: nvidia.com/gpu-custom
+resources:
+  limits:
+    memory: 16Gi
+  requests:
+    memory: 16Gi

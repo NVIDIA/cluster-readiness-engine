@@ -30,6 +30,13 @@
       ]
     },
     {
+      "field": "GpuResourceName",
+      "sentinel": "agree.example.com/gpu",
+      "foundIn": [
+        "job:node"
+      ]
+    },
+    {
       "field": "Env",
       "sentinel": "AGREE_SENTINEL_ENV",
       "foundIn": [

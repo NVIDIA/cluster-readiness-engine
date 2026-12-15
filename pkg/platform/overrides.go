@@ -38,7 +38,23 @@ type OverrideConfig struct {
 	EntryName   string
 	NodesPerJob int32
 	GpusPerNode int32
-	MlnxPerNode int32
+	// GpuRequestPerNode is the per-node quantity an override writes into the
+	// GPU extended resource, as distinct from GpusPerNode, which is the rank
+	// count. The two differ only when a WorkloadRun names the resource
+	// explicitly in spec.resources: GpusPerNode falls back to the architecture
+	// default so a run still gets ranks, while this keeps the requested value,
+	// including an explicit zero. A template that writes the resource must use
+	// this; one that counts processes must use GpusPerNode.
+	// Templates use: {{ .GpuRequestPerNode }}
+	//
+	// omitempty so the build-overrides fixtures, which echo this config and do
+	// not set the field, keep their goldens. The tag has no bearing on
+	// rendering: templates read the struct field, not its JSON form.
+	GpuRequestPerNode int32 `json:",omitempty"`
+	// GpuResourceName is the Kubernetes extended resource name for GPU devices
+	// (defaults to "nvidia.com/gpu" in templates when empty).
+	GpuResourceName string `json:",omitempty"`
+	MlnxPerNode     int32
 
 	// NicResourceName is the extended resource name of the RDMA NIC devices
 	// for the on-prem GB200/GB300 and HGX B200/B300 overrides. Empty means the override omits

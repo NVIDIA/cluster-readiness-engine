@@ -1,0 +1,18 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+
+# The product name driver 620.70.06 and later report for the Vera Rubin board.
+# nodesPerJob is 2 and gpusPerNode 4, the shape the baseline was measured on.
+apiVersion: nvcre.nvidia.com/v1alpha1
+kind: Certification
+metadata:
+  name: onprem-cert
+spec:
+  target:
+    nodeSelector:
+      nvidia.com/gpu.product: NVIDIA-VR-NVL72
+  nodesPerJob: 2
+  enableMNNVL: true
+  categories:
+    - domain: communication
+      variant: nccl-all-reduce

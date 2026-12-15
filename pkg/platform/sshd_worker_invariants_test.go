@@ -208,7 +208,7 @@ func renderSSHDCase(t testing.TB, in sshdInvariantsInput) ([]foundContainer, []s
 
 func renderBuilderCase(in sshdInvariantsInput) ([]foundContainer, error) {
 	cfg := RuntimeConfig{
-		EntryName:   "test",
+		EntryName:   testOverrideEntryName,
 		Image:       in.Image,
 		NodesPerJob: in.NodesPerJob,
 		GpusPerNode: in.GpusPerNode,
@@ -227,7 +227,7 @@ func renderBuilderCase(in sshdInvariantsInput) ([]foundContainer, error) {
 
 func renderOverridesCase(t testing.TB, in sshdInvariantsInput) []foundContainer {
 	overrides := BuildOverrides(OverrideConfig{
-		EntryName:     "test",
+		EntryName:     testOverrideEntryName,
 		NodesPerJob:   in.NodesPerJob,
 		GpusPerNode:   in.GpusPerNode,
 		FrameworkType: in.FrameworkType,

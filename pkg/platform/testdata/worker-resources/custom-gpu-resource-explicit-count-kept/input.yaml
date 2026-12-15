@@ -1,0 +1,9 @@
+# Issue #627: explicit custom GPU resource in requests and limits is kept and
+# nvidia.com/gpu is not injected.
+gpusPerNode: 1
+gpuResourceName: nvidia.com/gpu-custom
+resources:
+  limits:
+    nvidia.com/gpu-custom: "1"
+  requests:
+    nvidia.com/gpu-custom: "1"

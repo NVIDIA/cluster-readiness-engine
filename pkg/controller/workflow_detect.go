@@ -172,15 +172,23 @@ type gpuCapacityExclusion struct {
 // A gpusPerNode of zero or less means the workload requests no GPUs, so
 // nothing is filtered.
 func filterNodesByGPUCapacity(nodes []corev1.Node, gpusPerNode int32) ([]corev1.Node, []gpuCapacityExclusion) {
-	if gpusPerNode <= 0 {
+	return filterNodesByResourceCapacity(nodes, corev1.ResourceName("nvidia.com/gpu"), gpusPerNode)
+}
+
+// filterNodesByResourceCapacity splits nodes into those that can satisfy a
+// per-node request of required units of resourceName and those that report
+// fewer positive allocatable units. A node that does not report resourceName or
+// reports zero is kept (matching filterNodesByGPUCapacity).
+func filterNodesByResourceCapacity(nodes []corev1.Node, resourceName corev1.ResourceName, required int32) ([]corev1.Node, []gpuCapacityExclusion) {
+	if required <= 0 {
 		return nodes, nil
 	}
 	kept := make([]corev1.Node, 0, len(nodes))
 	var excluded []gpuCapacityExclusion
 	for _, n := range nodes {
-		q, ok := n.Status.Allocatable[corev1.ResourceName("nvidia.com/gpu")]
+		q, ok := n.Status.Allocatable[resourceName]
 		if ok {
-			if count, exact := q.AsInt64(); exact && count > 0 && count < int64(gpusPerNode) {
+			if count, exact := q.AsInt64(); exact && count > 0 && count < int64(required) {
 				excluded = append(excluded, gpuCapacityExclusion{Node: n.Name, AllocatableGPUs: count})
 				continue
 			}

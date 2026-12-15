@@ -208,7 +208,8 @@
             "gpuArchitecture": {
               "in": [
                 "gb200",
-                "gb300"
+                "gb300",
+                "vera-rubin-nvl72"
               ]
             }
           },
@@ -1251,7 +1252,8 @@
             "gpuArchitecture": {
               "in": [
                 "gb200",
-                "gb300"
+                "gb300",
+                "vera-rubin-nvl72"
               ]
             },
             "platform": {
@@ -1345,7 +1347,8 @@
             "gpuArchitecture": {
               "in": [
                 "gb200",
-                "gb300"
+                "gb300",
+                "vera-rubin-nvl72"
               ]
             },
             "platform": {

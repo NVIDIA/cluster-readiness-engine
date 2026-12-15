@@ -8,7 +8,7 @@
     },
     "appliedOverrides": [
       {
-        "when": "gpuArchitecture=in [gb200,gb300]",
+        "when": "gpuArchitecture=in [gb200,gb300,vera-rubin-nvl72]",
         "patches": "jobTemplate, 2 dependencies"
       },
       {
@@ -26,7 +26,7 @@
     },
     "appliedOverrides": [
       {
-        "when": "gpuArchitecture=in [gb200,gb300]",
+        "when": "gpuArchitecture=in [gb200,gb300,vera-rubin-nvl72]",
         "patches": "2 dependencies, orchestration"
       },
       {

@@ -379,8 +379,17 @@ func (r FabricResolution) Surfaced() string {
 // explicit spec.fabric nor make detection inconclusive. A gpusPerNode of zero
 // applies no capacity filter.
 func fabricNodes(nodes []corev1.Node, gpusPerNode int32) []corev1.Node {
+	return fabricNodesForResource(nodes, gpusPerNode, corev1.ResourceName("nvidia.com/gpu"))
+}
+
+// fabricNodesForResource is fabricNodes checked against an explicit GPU
+// extended resource name (defaulting to nvidia.com/gpu when empty).
+func fabricNodesForResource(nodes []corev1.Node, gpusPerNode int32, gpuResource corev1.ResourceName) []corev1.Node {
 	_, archNodes := detectGPUArchConsistent(nodes)
-	capable, _ := filterNodesByGPUCapacity(archNodes, gpusPerNode)
+	if gpuResource == "" {
+		gpuResource = corev1.ResourceName("nvidia.com/gpu")
+	}
+	capable, _ := filterNodesByResourceCapacity(archNodes, gpuResource, gpusPerNode)
 	return capable
 }
 

@@ -224,6 +224,28 @@ type WorkloadRunSpec struct {
 	// +kubebuilder:validation:Minimum=1
 	GpusPerNode *int32 `json:"gpusPerNode,omitempty"`
 
+	// gpuResourceName sets the Kubernetes extended resource name requested for
+	// GPU devices on workload containers (for example, a custom device plugin
+	// resource or a MIG profile such as "nvidia.com/mig-1g.10gb"). When unset,
+	// defaults to "nvidia.com/gpu".
+	//
+	// When spec.resources is omitted, this resource is requested at gpusPerNode.
+	// When spec.resources is set, this resource is filled in at gpusPerNode only
+	// if it is not already named in spec.resources.requests or limits (including
+	// an explicit zero), and nvidia.com/gpu is not injected when another name is
+	// selected.
+	//
+	// The value must be a fully qualified extended resource name: a
+	// DNS-subdomain domain, a slash, and a name segment of at most 63
+	// characters; the reserved kubernetes.io and k8s.io domains (including
+	// their subdomains) are rejected, matching what Kubernetes accepts as an
+	// extended resource.
+	// +optional
+	// +kubebuilder:validation:MaxLength=253
+	// +kubebuilder:validation:Pattern=`^[a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*/[a-zA-Z0-9]([-A-Za-z0-9_.]{0,61}[a-zA-Z0-9])?$`
+	// +kubebuilder:validation:XValidation:rule="!self.contains('kubernetes.io/') && !self.startsWith('k8s.io/') && !self.contains('.k8s.io/')",message="gpuResourceName must not use the reserved kubernetes.io or k8s.io domains"
+	GpuResourceName *string `json:"gpuResourceName,omitempty"`
+
 	// mlnxPerNode overrides the auto-detected Mellanox NIC count per node.
 	// Used by platforms with InfiniBand or RoCE networking (Azure, OCI, TogetherAI).
 	// If not specified, derived from GPU architecture and platform via the
@@ -343,7 +365,8 @@ type WorkloadRunSpec struct {
 	Checkpoint *WorkloadRunCheckpoint `json:"checkpoint,omitempty"`
 
 	// resources overrides GPU/memory/CPU resource requests and limits for the
-	// workload container. If not specified, GPU resources are auto-set from gpusPerNode.
+	// workload container. If not specified, GPU resources (gpuResourceName, or
+	// nvidia.com/gpu when unset) are auto-set from gpusPerNode.
 	// +optional
 	Resources *corev1.ResourceRequirements `json:"resources,omitempty"`
 

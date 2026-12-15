@@ -21,6 +21,10 @@ import (
 	"github.com/NVIDIA/cluster-readiness-engine/pkg/testutil"
 )
 
+// testOverrideEntryName is the EntryName the override-rendering cases use.
+// Shared so the three call sites do not trip goconst.
+const testOverrideEntryName = "test"
+
 // TestEveryLibFragmentParsesThroughPlatform is the regression test for a
 // divergence that used to exist between the two renderers of entries/_lib/.
 //
@@ -302,4 +306,67 @@ func buildOverridesRecovered(cfg OverrideConfig) (overrides []WorkloadRunOverrid
 	}()
 	overrides = BuildOverrides(cfg)
 	return overrides, nil
+}
+
+// TestBuildOverridesKeepsExplicitZeroGPURequest pins that the AWS RTX PRO 6000
+// override writes the effective per-node GPU request into the GPU extended
+// resource, not the rank count.
+//
+// A WorkloadRun that names its GPU resource in spec.resources sets
+// GpuRequestPerNode independently of GpusPerNode: the latter falls back to the
+// architecture default so the run still gets ranks, while the former keeps what
+// was asked for, including an explicit zero. Before the two were split, the
+// fallback reached this fragment and an explicit zero rendered as a positive
+// request, so a manifest asking for none of the selected resource got eight of
+// them (reviewed on #660). This is the only override that writes the GPU
+// resource under a caller-chosen name, so it is the only one that can regress.
+//
+// A table rather than a TestCaseParser golden: the build-overrides harness
+// records only whether an override rendered at all, and teaching it to capture
+// content would rewrite all eight of its goldens to pin one quantity. The
+// contract here is two numbers, and a golden diff would not say which of them
+// was wrong.
+func TestBuildOverridesKeepsExplicitZeroGPURequest(t *testing.T) {
+	const customRes = "nvidia.com/mig-1g.10gb"
+
+	for _, tc := range []struct {
+		name    string
+		request int32
+		want    string
+	}{
+		{"explicit zero stays zero", 0, "0"},
+		{"absent request renders the per-node count", 8, "8"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			overrides := BuildOverrides(OverrideConfig{
+				EntryName:         testOverrideEntryName,
+				NodesPerJob:       2,
+				GpusPerNode:       8,
+				GpuRequestPerNode: tc.request,
+				GpuResourceName:   customRes,
+				FrameworkType:     "mpi",
+			})
+			require.NotEmpty(t, overrides, "BuildOverrides rendered nothing")
+
+			var dep string
+			for _, o := range overrides {
+				w := compactJSON(o.When)
+				if !strings.Contains(w, "rtxpro6000") || !strings.Contains(w, `"aws"`) {
+					continue
+				}
+				for _, d := range o.Dependencies {
+					dep += string(d.Raw)
+				}
+			}
+			require.NotEmpty(t, dep,
+				"no AWS RTX PRO 6000 override dependency rendered; the arm or its when clause moved")
+
+			require.Contains(t, dep, `"`+customRes+`":"`+tc.want+`"`,
+				"the GPU resource must carry the effective request %q", tc.want)
+			if tc.request == 0 {
+				require.NotContains(t, dep, `"`+customRes+`":"8"`,
+					"the rank fallback leaked into the GPU resource request")
+			}
+		})
+	}
 }

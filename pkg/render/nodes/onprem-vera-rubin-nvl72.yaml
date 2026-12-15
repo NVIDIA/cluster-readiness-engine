@@ -1,0 +1,11 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+
+# On-prem is the detection fallback, and the NVL72 trays seen so far carry a
+# providerID nodePlatform does not recognise, which lands in the same place.
+metadata:
+  labels:
+    nvidia.com/gpu.present: "true"
+    nvidia.com/gpu.product: "NVIDIA-VR-NVL72"
+spec:
+  providerID: ""
