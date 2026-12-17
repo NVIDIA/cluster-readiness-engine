@@ -9,6 +9,8 @@ import (
 	"strings"
 
 	corev1 "k8s.io/api/core/v1"
+
+	nvcrev1alpha1 "github.com/NVIDIA/cluster-readiness-engine/api/v1alpha1"
 )
 
 // NIC resource auto-detection for the on-prem NVL72 override (ADR-075) and
@@ -122,6 +124,18 @@ func detectNICResource(nodes []corev1.Node, required int64) (name string, qualif
 		return qualifying[0], qualifying, present
 	}
 	return "", qualifying, present
+}
+
+// resolveCategoryNICResourceName is resolveNICResourceName for one category's
+// merged options. Options that own the NIC wiring (OptionsOwnNICWiring) skip
+// detection, so a worker is never asked for the same NICs twice.
+func resolveCategoryNICResourceName(
+	opts *nvcrev1alpha1.CategoryOptions, platformName, gpuArch string, nodes []corev1.Node, mlnxPerNode int32,
+) nicDetection {
+	if OptionsOwnNICWiring(opts) {
+		return nicDetection{}
+	}
+	return resolveNICResourceName(opts.NicResourceName, platformName, gpuArch, nodes, mlnxPerNode)
 }
 
 // resolveNICResourceName resolves the effective NIC resource name the way

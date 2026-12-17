@@ -78,6 +78,15 @@ type BuildConfig struct {
 	// {{- if eq .RDMADeviceAccess "hostPath" }}.
 	RDMADeviceAccess string
 
+	// RDMADeviceClassName is the DRA DeviceClass the workers claim
+	// MlnxPerNode RDMA NICs from on on-prem targets (ADR-113). Empty renders
+	// no claim.
+	RDMADeviceClassName string
+
+	// RDMADeviceSelector is the CEL selector of the RDMADeviceClassName
+	// claim. Empty renders no selector.
+	RDMADeviceSelector string
+
 	// NetworkAttachments is the resolved networkAttachments list (issue
 	// #400). Build only uses it to suppress the catalog's own NIC wiring
 	// that an explicit list replaces (the OCI RDMA attachments); the

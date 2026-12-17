@@ -1,0 +1,17 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+
+# mlnxPerNode: 0 in one category under a spec-level class: the class plus 0
+# is contradictory, so it fails, naming that category only.
+platform: onprem
+gpuArchitecture: b200
+certification:
+  metadata:
+    name: c4
+  spec:
+    rdmaDeviceClassName: dranet-rdma
+    categories:
+    - {domain: communication, variant: nccl-all-reduce}
+    - domain: communication
+      variant: nccl-all-gather
+      options: {mlnxPerNode: 0}

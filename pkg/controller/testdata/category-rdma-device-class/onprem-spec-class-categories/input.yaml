@@ -1,0 +1,26 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+
+# The class and selector at the spec level, on-prem. A category without
+# options inherits both and keeps the bare Workflow name (spec-level options
+# never reach the name). A category naming the same class drops the
+# spec-level selector, since the two are replaced as a pair, and a third
+# naming another selector claims other devices; each gets its own name.
+platform: onprem
+gpuArchitecture: b200
+certification:
+  metadata:
+    name: c4
+  spec:
+    rdmaDeviceClassName: dranet-rdma
+    rdmaDeviceSelector: device.attributes["dra.net"].?ifName.orValue("ib").startsWith("ib")
+    categories:
+    - {domain: communication, variant: nccl-all-reduce}
+    - domain: communication
+      variant: nccl-all-reduce
+      options: {rdmaDeviceClassName: dranet-rdma}
+    - domain: communication
+      variant: nccl-all-reduce
+      options:
+        rdmaDeviceClassName: dranet-rdma
+        rdmaDeviceSelector: device.attributes["dra.net"].rdma == true

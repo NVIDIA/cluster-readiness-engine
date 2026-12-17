@@ -1,0 +1,67 @@
+{
+  "Certification/onprem-rtx-dra": {
+    "kind": "Certification",
+    "apiVersion": "nvcre.nvidia.com/v1alpha1",
+    "metadata": {
+      "name": "onprem-rtx-dra",
+      "namespace": "default",
+      "finalizers": [
+        "nvcre.nvidia.com/certification-finalizer"
+      ]
+    },
+    "spec": {
+      "target": {
+        "nodeSelector": {
+          "nvidia.com/gpu.product": "NVIDIA-RTX-PRO-6000-Blackwell-Server-Edition"
+        }
+      },
+      "categories": [
+        {
+          "domain": "communication",
+          "variant": "nccl-all-reduce"
+        }
+      ],
+      "rdmaDeviceClassName": "dranet-rdma"
+    },
+    "status": {
+      "conditions": [
+        {
+          "type": "InProgress",
+          "status": "False",
+          "observedGeneration": 1,
+          "lastTransitionTime": null,
+          "reason": "NotApplicable",
+          "message": ""
+        },
+        {
+          "type": "Succeeded",
+          "status": "False",
+          "observedGeneration": 1,
+          "lastTransitionTime": null,
+          "reason": "NotApplicable",
+          "message": ""
+        },
+        {
+          "type": "Failed",
+          "status": "True",
+          "observedGeneration": 1,
+          "lastTransitionTime": null,
+          "reason": "RDMADeviceClassValidationFailed",
+          "message": "rdmaDeviceClassName is set for communication/nccl-all-reduce, but mlnxPerNode resolves to 0 there (GPU architecture \"rtxpro6000\"); rdmaDeviceClassName needs mlnxPerNode above 0, the number of RDMA NICs each node should claim. Set mlnxPerNode, or set rdmaDeviceClassName only in the categories that should claim NICs"
+        }
+      ]
+    }
+  },
+  "events": [
+    {
+      "type": "Warning",
+      "reason": "RDMADeviceClassValidationFailed",
+      "message": "rdmaDeviceClassName is set for communication/nccl-all-reduce, but mlnxPerNode resolves to 0 there (GPU architecture \"rtxpro6000\"); rdmaDeviceClassName needs mlnxPerNode above 0, the number of RDMA NICs each node should claim. Set mlnxPerNode, or set rdmaDeviceClassName only in the categories that should claim NICs",
+      "involvedObject": {
+        "kind": "Certification",
+        "name": "onprem-rtx-dra"
+      },
+      "count": 1
+    }
+  ]
+}

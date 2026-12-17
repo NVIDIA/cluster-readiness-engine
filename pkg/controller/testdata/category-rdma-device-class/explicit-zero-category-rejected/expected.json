@@ -1,0 +1,18 @@
+{
+  "platform": "onprem",
+  "gpuArchitecture": "b200",
+  "error": "rdmaDeviceClassName is set for communication/nccl-all-gather, but mlnxPerNode resolves to 0 there (GPU architecture \"b200\"); rdmaDeviceClassName needs mlnxPerNode above 0, the number of RDMA NICs each node should claim. Set mlnxPerNode, or set rdmaDeviceClassName only in the categories that should claim NICs",
+  "reason": "RDMADeviceClassValidationFailed",
+  "categories": [
+    {
+      "category": "communication/nccl-all-reduce",
+      "workflow": "c4-communication-nccl-all-c2ec4",
+      "rdmaDeviceClassName": "dranet-rdma"
+    },
+    {
+      "category": "communication/nccl-all-gather",
+      "workflow": "c4-communication-nccl-all-dab95",
+      "rdmaDeviceClassName": "dranet-rdma"
+    }
+  ]
+}

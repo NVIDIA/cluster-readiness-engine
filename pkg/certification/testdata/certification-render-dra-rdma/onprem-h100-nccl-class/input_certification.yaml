@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+
+# On-prem Hopper has no NIC override of its own (ADR-075 and ADR-094 cover
+# Blackwell only), so the DRA block is the only on-prem block that applies:
+# the claim on the named class, sized by the h100 mlnxPerNode default of 8,
+# with no selector because none is set. Render-verified only; no Hopper run
+# backs it.
+apiVersion: nvcre.nvidia.com/v1alpha1
+kind: Certification
+metadata:
+  name: dra-h100
+spec:
+  target:
+    nodeSelector:
+      nvidia.com/gpu.product: NVIDIA-H100-80GB-HBM3
+  nodesPerJob: 2
+  rdmaDeviceClassName: dranet-rdma
+  categories:
+    - domain: communication
+      variant: nccl-all-reduce

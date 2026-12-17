@@ -1,0 +1,18 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+
+# RTX PRO 6000 has no NIC count of its own (mlnxPerNode 0 in
+# gpu-defaults.yaml). A class with no count would render no claim, so the
+# render is refused and asks for mlnxPerNode.
+apiVersion: nvcre.nvidia.com/v1alpha1
+kind: Certification
+metadata:
+  name: dra-rtx
+spec:
+  target:
+    nodeSelector:
+      nvidia.com/gpu.product: NVIDIA-RTX-PRO-6000-Blackwell-Server-Edition
+  rdmaDeviceClassName: dranet-rdma
+  categories:
+    - domain: communication
+      variant: nccl-all-reduce

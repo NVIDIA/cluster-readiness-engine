@@ -124,3 +124,4 @@ Read the relevant record before you change the behaviour it describes. `CLAUDE.m
 | 109 | [AWS RTX PRO 6000 Workload Overlays](109-aws-rtxpro6000-overlays.md) |
 | 110 | [Select the Network Fabric with `spec.fabric`, Detection, and Today's Mapping as the Fallback](110-fabric-selection.md) |
 | 112 | [Custom GPU Extended Resource Name on WorkloadRun (`spec.gpuResourceName`)](112-workloadrun-gpu-resource-name.md) |
+| 113 | [Request RDMA NICs Through a DRA DeviceClass the User Names](113-dra-rdma-device-class.md) |

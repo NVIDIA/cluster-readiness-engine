@@ -1,0 +1,50 @@
+{
+  "workflows": [
+    {
+      "workflow": "dra-b200-train-training-n-19451",
+      "appliedOverrides": [
+        "15 gpuArchitecture=in [b200,b300], platform=onprem",
+        "19 platform=onprem"
+      ],
+      "dependencies": [
+        "TrainingRuntime/nemotron5-56b-runtime",
+        "ConfigMap/nemotron5-56b-training-config",
+        "ResourceClaimTemplate/nemotron5-56b-rdma"
+      ],
+      "claimTemplates": [
+        {
+          "name": "nemotron5-56b-rdma",
+          "request": "rdma",
+          "deviceClassName": "dranet-rdma",
+          "count": 4,
+          "selectors": []
+        }
+      ],
+      "replicatedJobs": [
+        {
+          "dependency": "nemotron5-56b-runtime",
+          "replicatedJob": "node",
+          "resourceClaims": [
+            "rdma=nemotron5-56b-rdma"
+          ],
+          "containers": [
+            {
+              "name": "node",
+              "resources": [
+                "limits/cpu=128",
+                "limits/memory=800Gi",
+                "limits/nvidia.com/gpu=8",
+                "requests/cpu=64",
+                "requests/memory=500Gi",
+                "requests/nvidia.com/gpu=8"
+              ],
+              "claims": [
+                "rdma"
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

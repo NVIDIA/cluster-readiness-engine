@@ -15,6 +15,18 @@ followed them.
 
 ## [Unreleased]
 
+### Added
+
+- On-prem Certifications can request their RDMA NICs through a DRA DeviceClass with
+  `rdmaDeviceClassName`, for clusters that hand out NICs with DraNet (`dra.net`) or
+  another DRA driver instead of a device plugin, where NCCL fell back to sockets. The
+  entries that cross a NIC render a ResourceClaimTemplate on the class for
+  `mlnxPerNode` devices per worker, optionally narrowed by the CEL expression in
+  `rdmaDeviceSelector`. A class on another platform, or with `mlnxPerNode` resolving
+  to 0, fails the Certification with `RDMADeviceClassValidationFailed` before any
+  Workflow is created. Renders without the class are unchanged
+  ([ADR-113](docs/designs/113-dra-rdma-device-class.md), #630).
+
 ### Fixed
 
 - Per-job copies of a Workflow's job-scoped ResourceClaimTemplates keep their

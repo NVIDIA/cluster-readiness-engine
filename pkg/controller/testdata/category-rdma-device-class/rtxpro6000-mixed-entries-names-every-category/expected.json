@@ -1,0 +1,18 @@
+{
+  "platform": "onprem",
+  "gpuArchitecture": "rtxpro6000",
+  "error": "rdmaDeviceClassName is set for diagnostics/dcgm-level4, communication/nccl-all-reduce, but mlnxPerNode resolves to 0 there (GPU architecture \"rtxpro6000\"); rdmaDeviceClassName needs mlnxPerNode above 0, the number of RDMA NICs each node should claim. Set mlnxPerNode, or set rdmaDeviceClassName only in the categories that should claim NICs",
+  "reason": "RDMADeviceClassValidationFailed",
+  "categories": [
+    {
+      "category": "diagnostics/dcgm-level4",
+      "workflow": "c4-diagnostics-dcgm-level4",
+      "rdmaDeviceClassName": "dranet-rdma"
+    },
+    {
+      "category": "communication/nccl-all-reduce",
+      "workflow": "c4-communication-nccl-all-c2ec4",
+      "rdmaDeviceClassName": "dranet-rdma"
+    }
+  ]
+}

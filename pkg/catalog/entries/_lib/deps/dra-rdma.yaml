@@ -1,0 +1,55 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+
+# RDMA NICs as a DRA claim on the DeviceClass the user names
+# (rdmaDeviceClassName; ADR-113). The RDMA half of nscale-gpu-rdma.yaml, with
+# the same claim and template names; the two never render together, since this
+# one renders only on on-prem. Rendered only through overrides/dra-rdma.yaml,
+# which guarantees a class and a positive mlnxPerNode.
+#
+# The class and the selector are rendered with printf "%q" so each stays one
+# string scalar: a class such as "yes" or "1234" would otherwise not read back
+# as a string, and the selector keeps its quotes and newlines. The pod-level
+# resourceClaims and container claims are named lists, so they merge into the
+# base entry's by name. The MPI launcher gets no claim.
+
+- apiVersion: resource.k8s.io/v1
+  kind: ResourceClaimTemplate
+  metadata:
+    name: {{ .EntryName }}-rdma
+    labels:
+      app: {{ .EntryName }}
+  spec:
+    spec:
+      devices:
+        requests:
+        - name: rdma
+          exactly:
+            deviceClassName: {{ printf "%q" .RDMADeviceClassName }}
+            count: {{ .MlnxPerNode }}
+{{- if .RDMADeviceSelector }}
+            selectors:
+            - cel:
+                expression: {{ printf "%q" .RDMADeviceSelector }}
+{{- end }}
+- apiVersion: trainer.kubeflow.org/v1alpha1
+  kind: TrainingRuntime
+  metadata:
+    name: {{ .EntryName }}-runtime
+  spec:
+    template:
+      spec:
+        replicatedJobs:
+        - name: node
+          template:
+            spec:
+              template:
+                spec:
+                  resourceClaims:
+                  - name: rdma
+                    resourceClaimTemplateName: {{ .EntryName }}-rdma
+                  containers:
+                  - name: node
+                    resources:
+                      claims:
+                      - name: rdma
