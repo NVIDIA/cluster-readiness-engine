@@ -1,0 +1,28 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+
+# A template whose class "rdma" is put back (class-equals-claim-name) and whose
+# opaque config parameters carry an integer past 2^53 and a float written
+# "1.0". Putting the class back re-encodes the copy, which then has its keys
+# sorted, but every number keeps the token written here: decoded as float64,
+# 9007199254740993 came out as 9007199254740992 and 1.0 as 1. The template is
+# raw so that its numbers reach the controller, and its copy the golden, as
+# written.
+jobSpec: '{"workload":{"trainJob":{"runtimeRef":{"name":"nccl-all-reduce-runtime"}}}}'
+rawDependencies:
+- '{"apiVersion":"resource.k8s.io/v1","kind":"ResourceClaimTemplate","metadata":{"name":"nccl-all-reduce-rdma"},"spec":{"spec":{"devices":{"requests":[{"name":"rdma","exactly":{"deviceClassName":"rdma"}}],"config":[{"requests":["rdma"],"opaque":{"driver":"rdma.example.com","parameters":{"interface":{"mtu":9000},"cookie":9007199254740993,"weight":1.0}}}]}}}}'
+dependencies:
+- apiVersion: trainer.kubeflow.org/v1alpha1
+  kind: TrainingRuntime
+  metadata: {name: nccl-all-reduce-runtime}
+  spec:
+    template:
+      spec:
+        replicatedJobs:
+        - name: node
+          template:
+            spec:
+              template:
+                spec:
+                  resourceClaims:
+                  - {name: rdma, resourceClaimTemplateName: nccl-all-reduce-rdma}

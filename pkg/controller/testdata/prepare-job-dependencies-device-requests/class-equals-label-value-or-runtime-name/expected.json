@@ -1,0 +1,25 @@
+{
+  "crossReferences": [
+    "nccl-all-reduce",
+    "rdma"
+  ],
+  "copies": {
+    "ResourceClaimTemplate/nccl-all-reduce-rdma-89129-job": {
+      "requests": [
+        {
+          "exactly": {
+            "deviceClassName": "nccl-all-reduce"
+          },
+          "name": "rdma-89129-job"
+        },
+        {
+          "exactly": {
+            "deviceClassName": "nccl-all-reduce-runtime"
+          },
+          "name": "nic"
+        }
+      ]
+    },
+    "TrainingRuntime/nccl-all-reduce-runtime-89129-job": {}
+  }
+}
