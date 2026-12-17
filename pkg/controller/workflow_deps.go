@@ -4,10 +4,12 @@
 package controller
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"maps"
 	"regexp"
 	"sort"
@@ -968,16 +970,18 @@ func referenceStrings(raw []byte) []string {
 // so the counts differ and renamed is returned unchanged rather than paired
 // wrongly.
 // Any other kind, or a copy with nothing to put back, is returned as it is,
-// not re-encoded.
+// not re-encoded. A copy that is re-encoded keeps its numbers as written
+// (decodeKeepingNumbers).
 func preserveDeviceRequests(original, renamed []byte, jobDeviceClasses map[string]bool) ([]byte, error) {
 	if extractKind(original) != kindResourceClaimTemplate {
 		return renamed, nil
 	}
-	var before, after map[string]any
-	if err := json.Unmarshal(original, &before); err != nil {
+	before, err := decodeKeepingNumbers(original)
+	if err != nil {
 		return nil, fmt.Errorf("unmarshal pre-rename dependency: %w", err)
 	}
-	if err := json.Unmarshal(renamed, &after); err != nil {
+	after, err := decodeKeepingNumbers(renamed)
+	if err != nil {
 		return nil, fmt.Errorf("unmarshal renamed dependency: %w", err)
 	}
 	src, dst := deviceRequestFields(before), deviceRequestFields(after)
@@ -999,6 +1003,24 @@ func preserveDeviceRequests(original, renamed []byte, jobDeviceClasses map[strin
 		return renamed, nil
 	}
 	return json.Marshal(after)
+}
+
+// decodeKeepingNumbers decodes a JSON object as json.Unmarshal does, except
+// that numbers are kept as json.Number. Re-encoded, each number is written as
+// its original token; decoded as float64, an integer past 2^53, such as one in
+// a driver's opaque config parameters, would be written rounded.
+func decodeKeepingNumbers(data []byte) (map[string]any, error) {
+	dec := json.NewDecoder(bytes.NewReader(data))
+	dec.UseNumber()
+	var obj map[string]any
+	if err := dec.Decode(&obj); err != nil {
+		return nil, err
+	}
+	// Like json.Unmarshal, reject anything after the document.
+	if _, err := dec.Token(); !errors.Is(err, io.EOF) {
+		return nil, errors.New("unexpected data after top-level value")
+	}
+	return obj, nil
 }
 
 // collectAllStrings recursively walks a JSON value and collects all string values.

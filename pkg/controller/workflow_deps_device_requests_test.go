@@ -30,7 +30,8 @@ import (
 // driver shared with another dependency, is not a cross-reference
 // (referenceStrings); that a class naming a job-scoped DeviceClass still
 // follows that dependency's rename; that a copy with nothing to put back
-// keeps its bytes; and that a config's requests still follow the rename.
+// keeps its bytes, and one that is re-encoded its number tokens; and that a
+// config's requests still follow the rename.
 func TestPrepareJobDependenciesKeepsDeviceRequests(t *testing.T) {
 	p := testutil.TestCaseParser{
 		Subdir:         "prepare-job-dependencies-device-requests",
