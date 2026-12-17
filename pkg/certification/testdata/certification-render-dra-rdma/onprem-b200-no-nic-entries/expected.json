@@ -1,0 +1,56 @@
+{
+  "workflows": [
+    {
+      "workflow": "dra-b200-nonic-diagnostic-f4459",
+      "appliedOverrides": [],
+      "dependencies": [
+        "TrainingRuntime/dcgm-level4-runtime"
+      ],
+      "claimTemplates": [],
+      "replicatedJobs": [
+        {
+          "dependency": "dcgm-level4-runtime",
+          "replicatedJob": "node",
+          "resourceClaims": [],
+          "containers": [
+            {
+              "name": "node",
+              "resources": [
+                "limits/nvidia.com/gpu=8",
+                "requests/nvidia.com/gpu=8"
+              ],
+              "claims": []
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "workflow": "dra-b200-nonic-communicat-2642b",
+      "appliedOverrides": [
+        "14 gpuArchitecture=in [b200,b300], platform=onprem"
+      ],
+      "dependencies": [
+        "TrainingRuntime/nccl-loopback-nvswitch-runtime"
+      ],
+      "claimTemplates": [],
+      "replicatedJobs": [
+        {
+          "dependency": "nccl-loopback-nvswitch-runtime",
+          "replicatedJob": "node",
+          "resourceClaims": [],
+          "containers": [
+            {
+              "name": "node",
+              "resources": [
+                "limits/nvidia.com/gpu=8",
+                "requests/nvidia.com/gpu=8"
+              ],
+              "claims": []
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

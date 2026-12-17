@@ -1,0 +1,8 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+
+# Defensive: a class beside a networkAttachments list.
+options:
+  rdmaDeviceClassName: dranet-rdma
+  networkAttachments:
+  - {network: r0, resourceName: nvidia.com/r0}

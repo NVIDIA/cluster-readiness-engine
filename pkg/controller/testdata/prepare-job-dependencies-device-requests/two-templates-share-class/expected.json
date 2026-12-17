@@ -1,0 +1,29 @@
+{
+  "crossReferences": [
+    "rail0",
+    "rail1"
+  ],
+  "copies": {
+    "ResourceClaimTemplate/nccl-all-reduce-rail0-89129-job": {
+      "requests": [
+        {
+          "exactly": {
+            "deviceClassName": "dranet-rdma"
+          },
+          "name": "rail0-89129-job"
+        }
+      ]
+    },
+    "ResourceClaimTemplate/nccl-all-reduce-rail1-89129-job": {
+      "requests": [
+        {
+          "exactly": {
+            "deviceClassName": "dranet-rdma"
+          },
+          "name": "rail1-89129-job"
+        }
+      ]
+    },
+    "TrainingRuntime/nccl-all-reduce-runtime-89129-job": {}
+  }
+}

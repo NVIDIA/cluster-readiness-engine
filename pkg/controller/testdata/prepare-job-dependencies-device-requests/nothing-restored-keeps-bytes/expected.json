@@ -1,0 +1,29 @@
+{
+  "crossReferences": [
+    "rdma"
+  ],
+  "copies": {
+    "ResourceClaimTemplate/nccl-all-reduce-rdma-89129-job": {
+      "kind": "ResourceClaimTemplate",
+      "apiVersion": "resource.k8s.io/v1",
+      "spec": {
+        "spec": {
+          "devices": {
+            "requests": [
+              {
+                "name": "rdma-89129-job",
+                "exactly": {
+                  "deviceClassName": "dranet-rdma"
+                }
+              }
+            ]
+          }
+        }
+      },
+      "metadata": {
+        "name": "nccl-all-reduce-rdma-89129-job"
+      }
+    },
+    "TrainingRuntime/nccl-all-reduce-runtime-89129-job": {}
+  }
+}

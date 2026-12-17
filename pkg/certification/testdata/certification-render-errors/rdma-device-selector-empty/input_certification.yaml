@@ -1,0 +1,18 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+
+# An empty selector is set but selects nothing to narrow by; the CRD's
+# MinLength rejects it, and so does render.
+apiVersion: nvcre.nvidia.com/v1alpha1
+kind: Certification
+metadata:
+  name: test-cert
+spec:
+  target:
+    nodeSelector:
+      nvidia.com/gpu.product: NVIDIA-B200
+  rdmaDeviceClassName: dranet-rdma
+  rdmaDeviceSelector: ""
+  categories:
+    - domain: communication
+      variant: nccl-all-reduce

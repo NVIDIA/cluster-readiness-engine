@@ -1,0 +1,73 @@
+{
+  "Certification/aws-h100-dra": {
+    "kind": "Certification",
+    "apiVersion": "nvcre.nvidia.com/v1alpha1",
+    "metadata": {
+      "name": "aws-h100-dra",
+      "namespace": "default",
+      "finalizers": [
+        "nvcre.nvidia.com/certification-finalizer"
+      ]
+    },
+    "spec": {
+      "target": {
+        "nodeSelector": {
+          "nvidia.com/gpu.product": "NVIDIA-H100-80GB-HBM3"
+        }
+      },
+      "categories": [
+        {
+          "domain": "diagnostics",
+          "variant": "dcgm-level4"
+        },
+        {
+          "domain": "communication",
+          "variant": "nccl-all-reduce",
+          "options": {
+            "rdmaDeviceClassName": "dranet-rdma"
+          }
+        }
+      ]
+    },
+    "status": {
+      "conditions": [
+        {
+          "type": "InProgress",
+          "status": "False",
+          "observedGeneration": 1,
+          "lastTransitionTime": null,
+          "reason": "NotApplicable",
+          "message": ""
+        },
+        {
+          "type": "Succeeded",
+          "status": "False",
+          "observedGeneration": 1,
+          "lastTransitionTime": null,
+          "reason": "NotApplicable",
+          "message": ""
+        },
+        {
+          "type": "Failed",
+          "status": "True",
+          "observedGeneration": 1,
+          "lastTransitionTime": null,
+          "reason": "RDMADeviceClassValidationFailed",
+          "message": "rdmaDeviceClassName is set for communication/nccl-all-reduce, but the target platform is \"aws\"; NVCRE renders the DRA RDMA claim only on on-prem targets. Remove rdmaDeviceClassName to use the platform's own NIC wiring"
+        }
+      ]
+    }
+  },
+  "events": [
+    {
+      "type": "Warning",
+      "reason": "RDMADeviceClassValidationFailed",
+      "message": "rdmaDeviceClassName is set for communication/nccl-all-reduce, but the target platform is \"aws\"; NVCRE renders the DRA RDMA claim only on on-prem targets. Remove rdmaDeviceClassName to use the platform's own NIC wiring",
+      "involvedObject": {
+        "kind": "Certification",
+        "name": "aws-h100-dra"
+      },
+      "count": 1
+    }
+  ]
+}

@@ -1,0 +1,11 @@
+{
+  "platform": "aws",
+  "gpuArchitecture": "b200",
+  "categories": [
+    {
+      "category": "communication/nccl-all-reduce",
+      "workflow": "c4-communication-nccl-all-2d888",
+      "nicResourceName": "rdma/ib"
+    }
+  ]
+}

@@ -253,6 +253,16 @@ func (in *CategoryOptions) DeepCopyInto(out *CategoryOptions) {
 		*out = make([]NetworkAttachment, len(*in))
 		copy(*out, *in)
 	}
+	if in.RDMADeviceClassName != nil {
+		in, out := &in.RDMADeviceClassName, &out.RDMADeviceClassName
+		*out = new(string)
+		**out = **in
+	}
+	if in.RDMADeviceSelector != nil {
+		in, out := &in.RDMADeviceSelector, &out.RDMADeviceSelector
+		*out = new(string)
+		**out = **in
+	}
 	if in.Resources != nil {
 		in, out := &in.Resources, &out.Resources
 		*out = new(CategoryResources)

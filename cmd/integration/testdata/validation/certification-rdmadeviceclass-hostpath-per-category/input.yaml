@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+
+# rdmaDeviceAccess: hostPath reaches the NICs through host device nodes; a
+# claim beside it would reach them a second way, so one options block cannot
+# carry both.
+apiVersion: nvcre.nvidia.com/v1alpha1
+kind: Certification
+metadata:
+  name: val-rdmaclass-hostpath
+  namespace: default
+spec:
+  target:
+    nodeSelector:
+      nvidia.com/gpu.product: NVIDIA-B200
+  categories:
+    - domain: communication
+      variant: nccl-all-reduce
+      options:
+        rdmaDeviceClassName: dranet-rdma
+        rdmaDeviceAccess: hostPath

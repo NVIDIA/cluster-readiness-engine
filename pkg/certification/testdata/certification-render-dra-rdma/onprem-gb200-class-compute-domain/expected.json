@@ -1,0 +1,118 @@
+{
+  "workflows": [
+    {
+      "workflow": "dra-gb200-communication-n-ba85b",
+      "appliedOverrides": [
+        "8 gpuArchitecture=in [gb200,gb300,vera-rubin-nvl72]",
+        "16 gpuArchitecture=in [gb200,gb300,vera-rubin-nvl72], platform=onprem",
+        "24 platform=onprem"
+      ],
+      "dependencies": [
+        "TrainingRuntime/nccl-all-reduce-runtime",
+        "ComputeDomain/nccl-all-reduce-compute-domain",
+        "ResourceClaimTemplate/nccl-all-reduce-rdma"
+      ],
+      "claimTemplates": [
+        {
+          "name": "nccl-all-reduce-rdma",
+          "request": "rdma",
+          "deviceClassName": "dranet-rdma",
+          "count": 8,
+          "selectors": [
+            "device.attributes[\"dra.net\"].rdma == true"
+          ]
+        }
+      ],
+      "replicatedJobs": [
+        {
+          "dependency": "nccl-all-reduce-runtime",
+          "replicatedJob": "node",
+          "resourceClaims": [
+            "compute-domain-channel=nccl-all-reduce-channel",
+            "rdma=nccl-all-reduce-rdma"
+          ],
+          "containers": [
+            {
+              "name": "node",
+              "resources": [
+                "limits/nvidia.com/gpu=4",
+                "requests/nvidia.com/gpu=4"
+              ],
+              "claims": [
+                "compute-domain-channel",
+                "rdma"
+              ]
+            }
+          ]
+        },
+        {
+          "dependency": "nccl-all-reduce-runtime",
+          "replicatedJob": "launcher",
+          "resourceClaims": [],
+          "containers": [
+            {
+              "name": "node",
+              "resources": [
+                "limits/cpu=2",
+                "limits/memory=1Gi"
+              ],
+              "claims": []
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "workflow": "dra-gb200-training-nemotr-7184e",
+      "appliedOverrides": [
+        "3 gpuArchitecture=in [gb200,gb300,vera-rubin-nvl72]",
+        "17 gpuArchitecture=in [gb200,gb300,vera-rubin-nvl72], platform=onprem",
+        "26 platform=onprem"
+      ],
+      "dependencies": [
+        "TrainingRuntime/nemotron5-8b-runtime",
+        "ConfigMap/nemotron5-8b-training-config",
+        "ComputeDomain/nemotron5-8b-compute-domain",
+        "ResourceClaimTemplate/nemotron5-8b-rdma"
+      ],
+      "claimTemplates": [
+        {
+          "name": "nemotron5-8b-rdma",
+          "request": "rdma",
+          "deviceClassName": "dranet-rdma",
+          "count": 8,
+          "selectors": [
+            "device.attributes[\"dra.net\"].rdma == true"
+          ]
+        }
+      ],
+      "replicatedJobs": [
+        {
+          "dependency": "nemotron5-8b-runtime",
+          "replicatedJob": "node",
+          "resourceClaims": [
+            "compute-domain=nemotron5-8b-channel",
+            "rdma=nemotron5-8b-rdma"
+          ],
+          "containers": [
+            {
+              "name": "node",
+              "resources": [
+                "limits/cpu=128",
+                "limits/memory=800Gi",
+                "limits/nvidia.com/gpu=4",
+                "requests/cpu=64",
+                "requests/memory=500Gi",
+                "requests/nvidia.com/gpu=4"
+              ],
+              "claims": [
+                "compute-domain",
+                "rdma"
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

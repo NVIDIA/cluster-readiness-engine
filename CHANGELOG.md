@@ -15,6 +15,34 @@ followed them.
 
 ## [Unreleased]
 
+### Added
+
+- On-prem Certifications can request their RDMA NICs through a DRA DeviceClass with
+  `rdmaDeviceClassName`, for clusters that hand out NICs with DraNet (`dra.net`) or
+  another DRA driver instead of a device plugin, where NCCL fell back to sockets. The
+  entries that cross a NIC render a ResourceClaimTemplate on the class for
+  `mlnxPerNode` devices per worker, optionally narrowed by the CEL expression in
+  `rdmaDeviceSelector`. A class on another platform, or with `mlnxPerNode` resolving
+  to 0, fails the Certification with `RDMADeviceClassValidationFailed` before any
+  Workflow is created. Renders without the class are unchanged
+  ([ADR-113](docs/designs/113-dra-rdma-device-class.md), #630).
+
+### Fixed
+
+- Per-job copies of a Workflow's job-scoped ResourceClaimTemplates keep their
+  DeviceClass names, CEL selectors and opaque config driver names as written
+  (#673). The copies are renamed by replacing every string equal to a dependency's
+  name or shared by two job-scoped dependencies, and these fields were rewritten too
+  when they equalled such a string: two templates on one DeviceClass, or a class named
+  like a claim, a request or an app label value, gave the copies a class with the
+  per-job suffix that no cluster defines, and the worker pods stayed Pending until
+  `timeoutPerJob`. A selector such as `true` shared with another dependency became an
+  expression the API server rejects, and two templates configuring one driver handed
+  their config to a driver name nothing serves. A class named `node` also renamed the
+  `node` replicatedJob and containers. No catalog entry renders such a Workflow;
+  hand-written Workflows hit it. A class that names a DeviceClass the Workflow itself
+  declares as a job-scoped dependency still follows that dependency's rename.
+
 ## [0.16.0] - 2026-12-14
 
 ### Added

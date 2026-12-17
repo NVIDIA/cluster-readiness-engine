@@ -1,0 +1,17 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+
+# Nscale renders its own rdma.nscale.com claim (ADR-085); a user class there
+# is refused rather than rendered beside it. The message lists each category
+# once, in spec order.
+platform: nscale
+gpuArchitecture: b200
+certification:
+  metadata:
+    name: c4
+  spec:
+    rdmaDeviceClassName: dranet-rdma
+    categories:
+    - {domain: communication, variant: nccl-all-reduce}
+    - {domain: communication, variant: nccl-all-reduce}
+    - {domain: training, variant: nemotron5-8b}

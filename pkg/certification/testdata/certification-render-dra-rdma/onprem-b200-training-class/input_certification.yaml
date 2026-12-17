@@ -1,0 +1,23 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+
+# The training entries take the same claim as the collectives: torchrun finds
+# the claimed HCAs on its own, so no NCCL environment is added, and the HGX
+# training block still adds its toleration and no NIC resource. nemotron5-8b
+# renders the claim in onprem-gb200-class-compute-domain.
+apiVersion: nvcre.nvidia.com/v1alpha1
+kind: Certification
+metadata:
+  name: dra-b200-train
+spec:
+  target:
+    nodeSelector:
+      nvidia.com/gpu.product: NVIDIA-B200
+  nodesPerJob: 4
+  rdmaDeviceClassName: dranet-rdma
+  mlnxPerNode: 4
+  categories:
+    - domain: training
+      variant: nemotron5-56b
+      options:
+        maxSteps: 10
