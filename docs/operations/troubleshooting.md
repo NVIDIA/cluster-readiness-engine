@@ -194,6 +194,27 @@ kubectl exec <node-pod> -n <namespace> -- \
 - Every attempt fails: the nodes cannot reach the Ubuntu archive, or a proxy is required. Fix the egress path, or prebake `sshd` into the workload image and set `image` on the Certification or WorkloadRun, as described in the [air-gapped FAQ](faq.md#can-mpi-workloads-run-in-air-gapped-or-restricted-egress-clusters). A prebaked image skips the install entirely, which also removes the start-up delay.
 - The worker exits at once saying the image has no `apt-get` or `timeout`: the image is not Debian-based, or lacks coreutils, so the bootstrap cannot install `sshd` safely. Prebake `sshd` into the image.
 
+## MPI ranks start on the launcher with an Open MPI 5 image
+
+**Symptoms:** A multi-node NCCL category or a WorkloadRun with `framework.mpi` uses an image that ships Open MPI 5, such as `nvcr.io/nvidia/pytorch:26.11-py3`. The workers are `Ready` and the launcher starts, then fails within minutes with `CUDA driver version is insufficient for CUDA runtime version`.
+
+Open MPI 5 replaced ORTE with PRRTE, which reads neither the `OMPI_MCA_orte_default_hostfile` that Kubeflow Trainer v2.2.1 sets nor `--mca plm_rsh_args`. `mpirun` then knows no host but its own and starts every rank in the launcher pod, which has no GPU. Releases with the fix for [#677](https://github.com/NVIDIA/cluster-readiness-engine/issues/677) also set `PRTE_MCA_prte_default_hostfile` and `PRTE_MCA_plm_ssh_args` on every MPI launcher container, and Open MPI 4 ignores them.
+
+**Diagnosis:**
+
+```bash
+# Open MPI 5 reports a 5.x version
+kubectl exec <node-pod> -n <namespace> -- mpirun --version
+
+# A launcher rendered with the fix lists both PRTE_MCA_ variables
+kubectl get pod <launcher-pod> -n <namespace> -o jsonpath='{.spec.containers[0].env[*].name}'
+```
+
+**Solutions:**
+
+- Upgrade.
+- On an older release, use an image with Open MPI 4, such as the default. Or render the Workflow with `nvcrectl certification render`, add `PRTE_MCA_prte_default_hostfile=/etc/mpi/hostfile` and `PRTE_MCA_plm_ssh_args=-o StrictHostKeyChecking=no` under `jobTemplate.spec.workload.trainJob.trainer.env`, and apply it.
+
 ## Workflow stuck without a Job
 
 **Symptoms:** Workflow condition is `InProgress`, but no child Job appears.

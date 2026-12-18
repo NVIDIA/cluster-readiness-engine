@@ -370,6 +370,16 @@
                           "spec": {
                             "containers": [
                               {
+                                "env": [
+                                  {
+                                    "name": "PRTE_MCA_prte_default_hostfile",
+                                    "value": "/etc/mpi/hostfile"
+                                  },
+                                  {
+                                    "name": "PRTE_MCA_plm_ssh_args",
+                                    "value": "-o StrictHostKeyChecking=no"
+                                  }
+                                ],
                                 "image": "nvcr.io/nvidia/pytorch:26.01-py3",
                                 "name": "node",
                                 "resources": {

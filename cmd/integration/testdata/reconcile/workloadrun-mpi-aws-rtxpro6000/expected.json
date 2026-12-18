@@ -479,6 +479,14 @@
                             {
                               "name": "USER_SETTING",
                               "value": "preserved"
+                            },
+                            {
+                              "name": "PRTE_MCA_prte_default_hostfile",
+                              "value": "/etc/mpi/hostfile"
+                            },
+                            {
+                              "name": "PRTE_MCA_plm_ssh_args",
+                              "value": "-o StrictHostKeyChecking=no -o ConnectionAttempts=10"
                             }
                           ],
                           "image": "nvcr.io/nvidia/pytorch:26.03-py3@sha256:3c90e38f5ec51e51d1c73bd7eb3d83674a254f451147c5cadc4344314258a112",

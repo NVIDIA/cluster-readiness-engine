@@ -105,7 +105,10 @@
               "limits/memory=1Gi"
             ],
             "claims": [],
-            "env": []
+            "env": [
+              "PRTE_MCA_prte_default_hostfile=/etc/mpi/hostfile",
+              "PRTE_MCA_plm_ssh_args=-o StrictHostKeyChecking=no"
+            ]
           }
         ]
       }

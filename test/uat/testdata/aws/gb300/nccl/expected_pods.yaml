@@ -129,6 +129,10 @@ spec:
     - OMPI_MCA_oob_tcp_if_exclude
     - /opt/amazon/openmpi/bin/mpirun
     env:
+    - name: PRTE_MCA_prte_default_hostfile
+      value: /etc/mpi/hostfile
+    - name: PRTE_MCA_plm_ssh_args
+      value: -o StrictHostKeyChecking=no
     - name: OMPI_MCA_orte_default_hostfile
       value: /etc/mpi/hostfile
     - name: OMPI_MCA_orte_keep_fqdn_hostnames
