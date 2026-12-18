@@ -15,6 +15,14 @@ followed them.
 
 ## [Unreleased]
 
+### Fixed
+
+- Multi-node MPI runs with an image that ships Open MPI 5, such as
+  `nvcr.io/nvidia/pytorch:26.11-py3`, start their ranks on the workers instead of
+  all of them in the GPU-less launcher (#677). Every MPI launcher now sets
+  `PRTE_MCA_prte_default_hostfile` and `PRTE_MCA_plm_ssh_args`, which Open MPI 4
+  ignores.
+
 ## [0.16.0] - 2026-12-14
 
 ### Added
