@@ -300,7 +300,7 @@ func TestCleanupNCCLBandwidthMetrics(t *testing.T) {
 			return err
 		}
 
-		ns, meas, job, wf := testNS, "bm-cleanup-"+tc.Name, "job-cleanup-"+tc.Name, "wf-cleanup-"+tc.Name
+		ns, meas, job, wf := "metrics-cleanup", "bm-cleanup-"+tc.Name, "job-cleanup-"+tc.Name, "wf-cleanup-"+tc.Name
 		collectors := []struct {
 			name string
 			c    prometheus.Collector
