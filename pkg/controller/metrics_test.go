@@ -265,7 +265,7 @@ func TestRecordNCCLBandwidthMetrics(t *testing.T) {
 
 		ns, meas, job, wf := testNS, "bm-"+tc.Name, "job-"+tc.Name, "wf-"+tc.Name
 		recordNCCLBandwidthMetrics(ns, meas, job, wf, input.NCCLTest, input.MessageSizeBytes, input.AlgBW, input.BusBW)
-		defer cleanupNCCLBandwidthMetrics(ns, meas, job, wf, input.NCCLTest, []string{input.MessageSizeBytes})
+		defer cleanupMeasurementBandwidthMetrics(ns, meas)
 
 		registered, values, err := gatherNCCLBandwidth(ns, meas)
 		if err != nil {
@@ -284,7 +284,7 @@ func TestRecordNCCLBandwidthMetrics(t *testing.T) {
 	})
 }
 
-func TestCleanupNCCLBandwidthMetrics(t *testing.T) {
+func TestCleanupMeasurementBandwidthMetrics(t *testing.T) {
 	p := testutil.TestCaseParser{
 		Subdir:         "cleanup-nccl-bandwidth-metrics",
 		ExpectedSuffix: testutil.SuffixJSON,
@@ -329,7 +329,7 @@ func TestCleanupNCCLBandwidthMetrics(t *testing.T) {
 			results[i].GrewAfterRecording = promtest.CollectAndCount(g.c) > baseline[g.name]
 		}
 
-		cleanupNCCLBandwidthMetrics(ns, meas, job, wf, input.NCCLTest, []string{input.MessageSizeBytes})
+		cleanupMeasurementBandwidthMetrics(ns, meas)
 
 		for i, g := range collectors {
 			results[i].RestoredToBaselineOnCleanup = promtest.CollectAndCount(g.c) == baseline[g.name]
