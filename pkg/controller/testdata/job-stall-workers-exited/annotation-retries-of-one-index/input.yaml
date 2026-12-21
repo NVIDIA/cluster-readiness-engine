@@ -1,0 +1,12 @@
+# Two Succeeded pods hold completion index 0 in the annotation only, and
+# index 1 has no pod. Two pods are not two workers, so the stall verdict
+# stands.
+pods:
+  - name: worker-0-a
+    phase: Succeeded
+    index: 0
+    indexSource: annotation
+  - name: worker-0-b
+    phase: Succeeded
+    index: 0
+    indexSource: annotation
