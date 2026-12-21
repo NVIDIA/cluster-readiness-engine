@@ -29,6 +29,11 @@ followed them.
 
 ### Fixed
 
+- Multi-node MPI runs with an image that ships Open MPI 5, such as
+  `nvcr.io/nvidia/pytorch:26.11-py3`, start their ranks on the workers instead of
+  all of them in the GPU-less launcher (#677). Every MPI launcher now sets
+  `PRTE_MCA_prte_default_hostfile` and `PRTE_MCA_plm_ssh_args`, which Open MPI 4
+  ignores.
 - Per-job copies of a Workflow's job-scoped ResourceClaimTemplates keep their
   DeviceClass names, CEL selectors and opaque config driver names as written
   (#673). The copies are renamed by replacing every string equal to a dependency's
