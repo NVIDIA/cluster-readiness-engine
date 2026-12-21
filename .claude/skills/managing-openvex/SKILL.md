@@ -33,13 +33,16 @@ holds the ordering edge, which produces no output reference and so is invisible 
 the workflow-graph checks. And because a YAML assertion can only prove *this*
 repository's side of the contract — an unrecognised `with:` key is a GitHub
 annotation, never a failure, and dependabot moves the action pin weekly — the
-`report` job additionally requires every declared `(advisory, package)` pair — one
-per statement per subcomponent — to appear as an applied `vex`-namespace ignore
-rule on at least one target. Pairs rather than advisory IDs, because two
-statements can scope the same advisory to different packages and an ID-level
-comparison would let either one satisfy both. That fails closed if the input stops
-being forwarded, if the product or subcomponent PURL is wrong, or if a statement
-has rotted.
+`report` job additionally requires every declared `(product, advisory, package)`
+triple — one per statement per product per subcomponent — to appear as an applied
+`vex`-namespace ignore rule on a scanned target of that product. Triples rather
+than advisory IDs or `(advisory, package)` pairs, because two statements can
+scope the same advisory to different packages, and two more can scope the same
+advisory and package to different images; dropping either element lets one
+applied rule satisfy every statement sharing the rest, which
+`TestVexReconciliationKeysOnProduct` pins by executing the step against both
+cases. The reconciliation fails closed if the input stops being forwarded, if the
+product or subcomponent PURL is wrong, or if a statement has rotted.
 
 The `validate-suppressions` job runs the policy tests **before** the scan fans
 out, so a statement that has gone stale fails the run rather than being applied
@@ -259,13 +262,26 @@ TAG=$(gh release list --repo NVIDIA/cluster-readiness-engine \
 # Resolved per image, with a wider window for the harness: the controller is built
 # on every push to main, the harness only when its own sources change, so the
 # newest sha carrying a controller image usually carries no harness image at all.
+#
+# A registry error is not an absent image, and the difference decides something
+# here: the stale audit below treats a statement with no surviving evidence as a
+# deletion candidate, so a transient 5xx that reads as "never published" can
+# argue a live suppression out of the document. Separated the way the workflow's
+# crane_missing() separates it, and loud on anything that is not a genuine
+# not-found.
 newest_main_tag() {
+  local sha err
   for sha in $(gh api "repos/NVIDIA/cluster-readiness-engine/commits?sha=main&per_page=$2" --jq '.[].sha[0:7]'); do
-    crane digest "$1:main-${sha}" >/dev/null 2>&1 && { printf 'main-%s' "${sha}"; return; }
+    if err="$(crane digest "$1:main-${sha}" 2>&1 >/dev/null)"; then
+      printf 'main-%s' "${sha}"; return 0
+    fi
+    grep -qiE 'MANIFEST_UNKNOWN|NAME_UNKNOWN|not found|404' <<<"${err}" && continue
+    echo "registry error resolving $1:main-${sha}: ${err}" >&2
+    return 2
   done
 }
-MAIN_TAG=$(newest_main_tag "${IMAGE}" 15)
-GEMM_MAIN_TAG=$(newest_main_tag "${GEMM_IMAGE}" 100)
+MAIN_TAG=$(newest_main_tag "${IMAGE}" 15) || { echo "stop: resolve the registry error above before auditing"; return 2>/dev/null || exit 2; }
+GEMM_MAIN_TAG=$(newest_main_tag "${GEMM_IMAGE}" 100) || { echo "stop: resolve the registry error above before auditing"; return 2>/dev/null || exit 2; }
 
 # 2. Use the grype the workflow uses. The version lives in GrypeVersion.js at the
 #    scan-action SHA pinned in vuln-scan-images.yml -- re-read it, do not trust
@@ -309,12 +325,16 @@ done
 
 A statement is correct **only** when step 4 returns `[]` for its advisory and step
 5 lists the `(advisory, package)` pair it declared — the advisory ID together with
-the subcomponent PURL — with `namespace = "vex"`, on every target it applies to.
+the subcomponent PURL — with `namespace = "vex"`, on every target of its own
+product.
 
-The pair, not the advisory alone. This is the same identity the `report` job
-enforces, and for the same reason: two statements can scope one advisory to
-different packages, so confirming by ID would let either one satisfy both. A
-statement that applies on one target is not evidence about the others.
+The pair, not the advisory alone, and read only off that product's targets. This
+is the same identity the `report` job enforces, and for the same reasons: two
+statements can scope one advisory to different packages, and two more can scope
+one advisory and package to different images, so confirming by anything less
+would let either one satisfy both. A statement that applies on one target is not
+evidence about the others, and a statement that applies on the other image is not
+evidence about this one.
 
 Caveat: a local grype DB fresher than the last CI run can surface advisories CI has
 not seen. Treat those as incoming findings, not discrepancies.
@@ -379,22 +399,53 @@ find /tmp/vex -name '*.raw' -exec sh -c 'cp "$1" "/tmp/scan-$(basename "${1%.raw
 ls /tmp/scan-*.json   # expect one per scanned target
 ```
 
-Compare `(advisory, package)` pairs, not advisory IDs alone — the same identity the
-`report` job uses. Comparing IDs would report a statement as applied whenever
-*any* statement for that advisory applied, so a statement scoped to a package the
-advisory never matched reads as healthy. That is the failure this audit exists to
+Compare `(product, advisory, package)` triples, not advisory IDs and not
+`(advisory, package)` pairs — the same identity the `report` job uses. Each
+dropped element lets one applied rule answer for every statement that shares the
+rest of it. Without the package, a statement scoped to a package the advisory
+never matched reads as healthy. Without the product, a statement scoped to the
+controller image reads as healthy when the only thing supplying its pair is a
+separate statement applying on the harness image, which is the failure mode that
+arrived with the second scanned image. Both are the failure this audit exists to
 find.
 
-```bash
-# Applied: (advisory, package) pairs actually suppressed via the vex namespace.
-# grype reports the package as .artifact.purl, which is what a subcomponent names.
-jq -r '[.ignoredMatches[]? | select((.appliedIgnoreRules//[]) | any(.namespace=="vex"))
-        | .vulnerability.id + " " + (.artifact.purl // .artifact.name)] | unique[]' \
-  /tmp/scan-*.json | sort -u > /tmp/applied.txt
+The product is not on a grype match. It comes from the image the report was
+scanned from, which here is recoverable from the scan filename — and the two
+ways of producing these files name them differently, so the helper handles both.
+A CI artifact is named for its target (`scan-gemm-release-amd64.json`), while a
+local run above is named for the image basename and tag
+(`scan-cutlass-gemm-v0.16.0-amd64.json`).
 
-# Declared: one pair per statement per subcomponent.
-jq -r '[.statements[] | .vulnerability.name as $v | .products[]? | .subcomponents[]?
-        | $v + " " + (.identifiers.purl // .["@id"])] | unique[]' .openvex.json \
+```bash
+# The product PURL a scan file's findings were keyed on, derived the way grype
+# derives it: from the registry repository basename. Unknown prefixes are fatal
+# rather than defaulted, because a file silently mapped to the wrong product
+# makes this whole audit report on statements it never actually checked.
+product_of() {
+  case "$(basename "$1")" in
+    scan-manager-*)                     printf 'pkg:oci/manager' ;;
+    scan-gemm-*|scan-cutlass-gemm-*)    printf 'pkg:oci/cutlass-gemm' ;;
+    *) echo "unrecognised scan file $1; add its image to product_of" >&2; return 1 ;;
+  esac
+}
+
+# Applied: (product, advisory, package) triples actually suppressed via the vex
+# namespace. grype reports the package as .artifact.purl, which is what a
+# subcomponent names. Per file, because the product differs between them.
+: > /tmp/applied.txt
+for f in /tmp/scan-*.json; do
+  p="$(product_of "${f}")" || { return 2>/dev/null || exit 1; }
+  jq -r --arg p "${p}" '.ignoredMatches[]?
+          | select((.appliedIgnoreRules//[]) | any(.namespace=="vex"))
+          | $p + " " + .vulnerability.id + " " + (.artifact.purl // .artifact.name)' \
+    "${f}" >> /tmp/applied.txt
+done
+sort -u -o /tmp/applied.txt /tmp/applied.txt
+
+# Declared: one triple per statement per product per subcomponent.
+jq -r '[.statements[] | .vulnerability.name as $v | .products[]?
+        | (.identifiers.purl // .["@id"]) as $p | .subcomponents[]?
+        | $p + " " + $v + " " + (.identifiers.purl // .["@id"])] | unique[]' .openvex.json \
   | sort > /tmp/declared.txt
 
 comm -23 /tmp/declared.txt /tmp/applied.txt   # stale candidates

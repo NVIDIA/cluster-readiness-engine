@@ -468,43 +468,94 @@ jobs:
       # this repository's side of the contract, not the action's.
       #
       # So assert the observable instead. Every statement we declare must appear
-      # as an applied ignore rule in the `vex` namespace on at least one scanned
-      # target. That fails closed on all of it at once -- the input silently
-      # dropped, the product PURL wrong, the advisory ID not matching grype's
-      # primary, or the statement gone stale -- and it is a no-op while the
-      # document is empty.
+      # as an applied ignore rule in the `vex` namespace on a scanned target of
+      # the image it names. That fails closed on all of it at once -- the input
+      # silently dropped, the product PURL wrong, the advisory ID not matching
+      # grype's primary, or the statement gone stale -- and it is a no-op while
+      # the document is empty.
       - name: Confirm every declared suppression actually applied
+        env:
+          # The image behind each report. The product half of the comparison key
+          # below is derived from it, and resolve is the only place that knows
+          # the mapping: a report is staged as reports/<target-name>.raw, and a
+          # target name does not carry the repository it was scanned from.
+          TARGETS: ${{ needs.resolve.outputs.targets }}
         run: |
           set -euo pipefail
 
-          # Compared per (advisory, package), not per advisory. One statement can
-          # scope an advisory to one package while another scopes the same
-          # advisory to a different one; comparing unique advisory IDs would let
-          # either applied statement satisfy both, so an unmatched scoped
-          # statement would pass. grype reports the package on each ignored match
-          # as .artifact.purl, which is exactly the subcomponent PURL a statement
-          # names, so the pair is directly comparable.
+          # Compared per (product, advisory, package): not per advisory, and not
+          # per (advisory, package) either. One statement can scope an advisory
+          # to one package while another scopes the same advisory to a different
+          # one, and two statements can name the same advisory and the same
+          # package while scoping them to different images. A key that drops
+          # either half lets one applied rule answer for every statement that
+          # shares the rest of it, so an unmatched scoped statement passes.
+          #
+          # The product half is load-bearing because the scan covers two images
+          # (ADR-091) and reports/*.raw is read across all of them. What it
+          # prevents, concretely: CVE-X in libfoo is suppressed once for
+          # pkg:oci/manager and once for pkg:oci/cutlass-gemm, the controller
+          # image then upgrades past the fix so its finding is gone, and the
+          # harness statement still applies. Keyed on (advisory, package) the
+          # harness's applied rule satisfies the controller's statement as well,
+          # so the stale one reports as applied, never comes back for re-triage,
+          # and goes on suppressing CVE-X in libfoo if it ever returns to that
+          # image.
+          #
+          # grype reports the package on each ignored match as .artifact.purl,
+          # which is exactly the subcomponent PURL a statement names. The product
+          # is not on the match at all, so it is derived from the image the
+          # report was scanned from, the same way grype derives it: from the
+          # registry repository basename. Deriving it, rather than mapping each
+          # target's short name to a product by hand, is what keeps this key from
+          # drifting away from the PURL rule statements are written against --
+          # the rule TestOpenVEXProductMatchesTheScannedImage pins.
           declared="$(jq -r '[.statements[]
                        | .vulnerability.name as $v
-                       | .products[]? | .subcomponents[]?
-                       | $v + " " + (.identifiers.purl // .["@id"])] | unique[]' .openvex.json)"
+                       | .products[]?
+                       | (.identifiers.purl // .["@id"]) as $p
+                       | .subcomponents[]?
+                       | $p + " " + $v + " " + (.identifiers.purl // .["@id"])] | unique[]' .openvex.json)"
           if [[ -z "${declared}" ]]; then
             echo "no statements declared; nothing to confirm"
             exit 0
           fi
 
-          applied="$(jq -r -s '[.[] | .ignoredMatches[]?
-                       | select((.appliedIgnoreRules // []) | any(.namespace == "vex"))
-                       | .vulnerability.id + " " + (.artifact.purl // .artifact.name)]
-                       | unique[]' reports/*.raw)"
+          # The glob is iterated directly, under nullglob, rather than collected
+          # into an array: expanding "${raws[@]}" when nothing matched aborts
+          # under `set -u` on bash 3.2, and no reports must mean no applied rules
+          # rather than a step that dies before making the comparison it exists
+          # to make. Zero reports with statements declared then fails closed
+          # below, which is the right answer to it.
+          #
+          # The whole loop sits inside one command substitution because a loop on
+          # the left of a pipe runs in a subshell: an `applied` accumulated
+          # inside the loop body would be discarded the moment the loop ended,
+          # leaving every declared statement unmatched and failing a run on which
+          # nothing was wrong.
+          shopt -s nullglob
+          applied="$(
+            for raw in reports/*.raw; do
+              name="${raw##*/}"
+              product="$(jq -r --arg n "${name%.raw}" \
+                '.[] | select(.name == $n) | "pkg:oci/" + (.image | split("/") | last)' <<<"${TARGETS}")"
+              if [[ -z "${product}" ]]; then
+                echo "::error::${raw} matches no resolved target, so the image it was scanned from -- and with it the product grype keyed its findings on -- cannot be determined" >&2
+                exit 1
+              fi
+              jq -r --arg p "${product}" '.ignoredMatches[]?
+                   | select((.appliedIgnoreRules // []) | any(.namespace == "vex"))
+                   | $p + " " + .vulnerability.id + " " + (.artifact.purl // .artifact.name)' "${raw}"
+            done | sort -u
+          )"
           echo "applied via vex:"
           echo "${applied:-  <none>}"
 
           missing=0
-          while read -r pair; do
-            [[ -n "${pair}" ]] || continue
-            if ! grep -qxF "${pair}" <<<"${applied}"; then
-              echo "::error::declared in .openvex.json but applied on no scanned target: ${pair}"
+          while read -r key; do
+            [[ -n "${key}" ]] || continue
+            if ! grep -qxF "${key}" <<<"${applied}"; then
+              echo "::error::declared in .openvex.json but applied on no scanned target: ${key}"
               missing=1
             fi
           done <<<"${declared}"
