@@ -15,6 +15,32 @@ followed them.
 
 ## [Unreleased]
 
+## [0.17.0] - 2026-12-21
+
+### Security
+
+- The CUTLASS GEMM harness image carries the published fixes for the twenty
+  High-severity Ubuntu package findings the weekly scan reported against it
+  (#681): CVE-2026-45447 and CVE-2026-84782 in `openssl`, CVE-2026-109518 in
+  `apt`, CVE-2026-136270 in `glibc`, CVE-2026-150246 in `shadow`, and
+  CVE-2025-68973 across the `gnupg` family. Its base moves to
+  `nvcr.io/nvidia/cuda:13.5.1-runtime-ubuntu24.04` (from 13.0.2, built
+  2025-10-10 and never rebuilt, which is why rebuilding the harness against it
+  cleared nothing), and the runtime stage now upgrades the packages the base
+  still predates. The CUDA 13.0 floor that B300's native `sm_103` support needs
+  is unchanged; the harness no longer shares a CUDA patch level with the
+  catalog's AWS B300 NCCL images, which pin an upstream tag this project does
+  not control.
+- The weekly image scan covers the harness image at the release tag, not only on
+  `main` (#681). `release.yml` has built that image on every tag since v0.12.0
+  and the catalog derives its tag from the running binary's release version, so
+  the release image is the one operators pull; scanning `main-<sha>` alone
+  covered a developer image and left it uncovered. The scan's check that every
+  declared `.openvex.json` statement actually suppressed something now compares
+  `(product, advisory, package)` rather than `(advisory, package)`, so a
+  statement scoped to one image can no longer be satisfied by a rule that
+  applied on the other.
+
 ### Fixed
 
 - Multi-node MPI runs with an image that ships Open MPI 5, such as
@@ -1243,6 +1269,7 @@ failed node with a reason.
 - Certification and WorkloadRun specs are immutable after creation (#240)
 - `spec.env` is passed to MPI containers instead of silently dropped (#230)
 
+[0.17.0]: https://github.com/NVIDIA/cluster-readiness-engine/releases/tag/v0.17.0
 [0.16.0]: https://github.com/NVIDIA/cluster-readiness-engine/releases/tag/v0.16.0
 [0.15.0]: https://github.com/NVIDIA/cluster-readiness-engine/releases/tag/v0.15.0
 [0.14.0]: https://github.com/NVIDIA/cluster-readiness-engine/releases/tag/v0.14.0
