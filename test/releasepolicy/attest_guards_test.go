@@ -91,11 +91,15 @@ const (
 )
 
 // workflow is the subset of the workflow schema these tests read.
+//
+// Name as well as ID, because a step is only required to carry one of them and
+// the steps these tests reach for are split between the two.
 type workflow struct {
 	Jobs map[string]struct {
 		Steps []struct {
-			ID  string `json:"id"`
-			Run string `json:"run"`
+			ID   string `json:"id"`
+			Name string `json:"name"`
+			Run  string `json:"run"`
 		} `json:"steps"`
 	} `json:"jobs"`
 }
