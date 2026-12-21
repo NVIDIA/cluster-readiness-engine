@@ -237,6 +237,8 @@ func testFinalBandwidthMetricsStatusWriteFailure(t *testing.T) {
 
 func TestFinalBandwidthMetricsPublishConflictWinner(t *testing.T) {
 	const ns, name, job, workflow = "final-conflict", "measurement", "job", "workflow"
+	cleanupMeasurementBandwidthMetrics(ns, name)
+	defer cleanupMeasurementBandwidthMetrics(ns, name)
 	ctx := context.Background()
 	scheme := newWorkflowScheme(t)
 	builder := fake.NewClientBuilder().WithScheme(scheme).WithInterceptorFuncs(interceptor.Funcs{
