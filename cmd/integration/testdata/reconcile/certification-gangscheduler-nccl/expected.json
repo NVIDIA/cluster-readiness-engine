@@ -387,6 +387,14 @@
                               {
                                 "env": [
                                   {
+                                    "name": "PRTE_MCA_prte_default_hostfile",
+                                    "value": "/etc/mpi/hostfile"
+                                  },
+                                  {
+                                    "name": "PRTE_MCA_plm_ssh_args",
+                                    "value": "-o StrictHostKeyChecking=no"
+                                  },
+                                  {
                                     "name": "LD_LIBRARY_PATH",
                                     "value": "/opt/amazon/openmpi/lib:/opt/nccl/build/lib:/opt/amazon/efa/lib:/opt/aws-ofi-nccl/install/lib:/usr/local/nvidia/lib:/opt/amazon/ofi-nccl/lib/aarch64-linux-gnu"
                                   },
