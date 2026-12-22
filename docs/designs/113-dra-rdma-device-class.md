@@ -38,7 +38,7 @@ Issue #630 describes such a cluster: KubeVirt VM workers, which platform detecti
 
 7. **`spec.fabric` does not change the claim.** On-prem has no fabric default, and no on-prem override matches on `when.fabric`.
 
-8. **Per-job copies keep the class and the selector.** The Workflow renames strings in job-scoped dependencies when it copies them per job, and a class such as `rdma` can equal one of those strings. The claim relies on that rename leaving DeviceClass names and selector expressions as written, which is fixed separately; the integration case `certification-onprem-b200-dra-rdma-class-named-rdma` pins it.
+8. **Per-job copies keep the class and the selector.** The Workflow renames strings in job-scoped dependencies when it copies them per job, and a class such as `rdma` can equal one of those strings. The rename leaves DeviceClass names and selector expressions as written (ADR-034, 2026-12-22 amendment); the integration case `certification-onprem-b200-dra-rdma-class-named-rdma` pins it.
 
 9. **Workflow names.** `categoryOptionsSuffix` gains a `dra<hash8>` token over the class and the selector, length-prefixed as `envToken` is, so two categories that differ only there do not share a Workflow.
 
@@ -91,6 +91,6 @@ Issue #630 describes such a cluster: KubeVirt VM workers, which platform detecti
 ## References
 
 - [Issue #630](https://github.com/NVIDIA/cluster-readiness-engine/issues/630): Request RDMA NICs through a configurable DRA DeviceClass (DraNet)
-- ADR-075 (on-prem NIC resource and detection), ADR-083 (scheduling stalls), ADR-085 (Nscale NKS on the DRA stack), ADR-087 (`mlnxPerNode: 0`), ADR-088 (`rdmaDeviceAccess`), ADR-094 (HGX B300), ADR-104 (network attachments), ADR-105 (CRD CEL cost budget), ADR-110 (fabric selection)
+- ADR-034 (per-job dependency renaming), ADR-075 (on-prem NIC resource and detection), ADR-083 (scheduling stalls), ADR-085 (Nscale NKS on the DRA stack), ADR-087 (`mlnxPerNode: 0`), ADR-088 (`rdmaDeviceAccess`), ADR-094 (HGX B300), ADR-104 (network attachments), ADR-105 (CRD CEL cost budget), ADR-110 (fabric selection)
 - Kubernetes Dynamic Resource Allocation: device selectors and `CELSelectorExpressionMaxLength` in `k8s.io/api/resource/v1`
 - DraNet, the `dra.net` DRA driver for network devices

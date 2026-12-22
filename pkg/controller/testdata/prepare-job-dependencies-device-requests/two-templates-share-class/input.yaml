@@ -5,7 +5,7 @@
 # declare. The shared class used to count as a cross-reference and both copies
 # asked for a class nobody defined. It is a value, so crossReferences holds
 # only the request and claim names and both copies keep the class. Nothing is
-# rewritten here for preserveDeviceRequests to put back, so this case pins
+# rewritten here for preserveDeviceFields to put back, so this case pins
 # detectCrossRefs.
 jobSpec: '{"workload":{"trainJob":{"runtimeRef":{"name":"nccl-all-reduce-runtime"}}}}'
 dependencies:

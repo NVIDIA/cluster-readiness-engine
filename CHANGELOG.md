@@ -29,24 +29,47 @@ followed them.
 
 ### Fixed
 
+- Per-job copies of a Workflow's job-scoped DeviceClass, ResourceClaim and
+  ResourceClaimTemplate dependencies keep their object keys, DeviceClass names and the
+  fields that describe devices or configure their driver as written (#673). Each was
+  given the per-job suffix when it equalled a renamed string, such as a class two
+  templates share, which left the worker pods Pending until `timeoutPerJob`. A class
+  that names a job-scoped DeviceClass dependency still follows its rename. No catalog
+  entry is affected.
+
+## [0.17.0] - 2026-12-21
+
+### Security
+
+- The CUTLASS GEMM harness image carries the published fixes for the twenty
+  High-severity Ubuntu package findings the weekly scan reported against it
+  (#681): CVE-2026-45447 and CVE-2026-84782 in `openssl`, CVE-2026-109518 in
+  `apt`, CVE-2026-136270 in `glibc`, CVE-2026-150246 in `shadow`, and
+  CVE-2025-68973 across the `gnupg` family. Its base moves to
+  `nvcr.io/nvidia/cuda:13.5.1-runtime-ubuntu24.04` (from 13.0.2, built
+  2025-10-10 and never rebuilt, which is why rebuilding the harness against it
+  cleared nothing), and the runtime stage now upgrades the packages the base
+  still predates. The CUDA 13.0 floor that B300's native `sm_103` support needs
+  is unchanged; the harness no longer shares a CUDA patch level with the
+  catalog's AWS B300 NCCL images, which pin an upstream tag this project does
+  not control.
+- The weekly image scan covers the harness image at the release tag, not only on
+  `main` (#681). `release.yml` has built that image on every tag since v0.12.0
+  and the catalog derives its tag from the running binary's release version, so
+  the release image is the one operators pull; scanning `main-<sha>` alone
+  covered a developer image and left it uncovered. The scan's check that every
+  declared `.openvex.json` statement actually suppressed something now compares
+  `(product, advisory, package)` rather than `(advisory, package)`, so a
+  statement scoped to one image can no longer be satisfied by a rule that
+  applied on the other.
+
+### Fixed
+
 - Multi-node MPI runs with an image that ships Open MPI 5, such as
   `nvcr.io/nvidia/pytorch:26.11-py3`, start their ranks on the workers instead of
   all of them in the GPU-less launcher (#677). Every MPI launcher now sets
   `PRTE_MCA_prte_default_hostfile` and `PRTE_MCA_plm_ssh_args`, which Open MPI 4
   ignores.
-- Per-job copies of a Workflow's job-scoped ResourceClaimTemplates keep their
-  DeviceClass names, CEL selectors and opaque config driver names as written
-  (#673). The copies are renamed by replacing every string equal to a dependency's
-  name or shared by two job-scoped dependencies, and these fields were rewritten too
-  when they equalled such a string: two templates on one DeviceClass, or a class named
-  like a claim, a request or an app label value, gave the copies a class with the
-  per-job suffix that no cluster defines, and the worker pods stayed Pending until
-  `timeoutPerJob`. A selector such as `true` shared with another dependency became an
-  expression the API server rejects, and two templates configuring one driver handed
-  their config to a driver name nothing serves. A class named `node` also renamed the
-  `node` replicatedJob and containers. No catalog entry renders such a Workflow;
-  hand-written Workflows hit it. A class that names a DeviceClass the Workflow itself
-  declares as a job-scoped dependency still follows that dependency's rename.
 
 ## [0.16.0] - 2026-12-14
 
@@ -1268,6 +1291,7 @@ failed node with a reason.
 - Certification and WorkloadRun specs are immutable after creation (#240)
 - `spec.env` is passed to MPI containers instead of silently dropped (#230)
 
+[0.17.0]: https://github.com/NVIDIA/cluster-readiness-engine/releases/tag/v0.17.0
 [0.16.0]: https://github.com/NVIDIA/cluster-readiness-engine/releases/tag/v0.16.0
 [0.15.0]: https://github.com/NVIDIA/cluster-readiness-engine/releases/tag/v0.15.0
 [0.14.0]: https://github.com/NVIDIA/cluster-readiness-engine/releases/tag/v0.14.0
