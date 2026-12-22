@@ -15,23 +15,10 @@ import (
 )
 
 // TestPrepareJobDependenciesKeepsDeviceRequests covers the per-job copies of
-// a ResourceClaimTemplate whose DeviceClass name, CEL selector or opaque
-// config driver equals a string another dependency carries, as a
-// hand-written Workflow can declare.
-// Job-scoped dependencies are renamed by blind substitution of every quoted
-// string equal to a renamed name, and a string shared by two dependencies
-// counts as a cross-reference.
-// Each golden records the cross-references detectCrossRefs found and each
-// renamed copy by kind and name, with a template's device claim.
-// They pin that the class and the selector reach the copy verbatim, in the
-// exactly, firstAvailable and v1beta1 request shapes, when they equal a
-// renamed string (preserveDeviceRequests); that a class equal to a
-// structural name in the runtime ("node"), or a class, a selector or a
-// driver shared with another dependency, is not a cross-reference
-// (referenceStrings); that a class naming a job-scoped DeviceClass still
-// follows that dependency's rename; that a copy with nothing to put back
-// keeps its bytes, and one that is re-encoded its number tokens; and that a
-// config's requests still follow the rename.
+// DeviceClass, ResourceClaim and ResourceClaimTemplate dependencies whose class
+// names, selectors, opaque config or keys equal a string that is renamed. Each
+// golden records the cross-references found and each copy by kind and name, with
+// its device fields.
 func TestPrepareJobDependenciesKeepsDeviceRequests(t *testing.T) {
 	p := testutil.TestCaseParser{
 		Subdir:         "prepare-job-dependencies-device-requests",
@@ -91,8 +78,9 @@ func TestPrepareJobDependenciesKeepsDeviceRequests(t *testing.T) {
 		sort.Strings(crossRefs)
 
 		// Each copy, keyed by kind and name, with the part the case is about:
-		// a template's device claim, the runtime's replicatedJobs when the case
-		// shows them, the whole copy of a raw dependency, and otherwise nothing.
+		// a DeviceClass's spec, a claim's or template's devices, the runtime's
+		// replicatedJobs when the case shows them, the whole copy of a raw
+		// dependency, and otherwise nothing.
 		copies := make(map[string]any, len(prepared.renamed))
 		for i, dep := range prepared.renamed {
 			var obj struct {
@@ -101,14 +89,17 @@ func TestPrepareJobDependenciesKeepsDeviceRequests(t *testing.T) {
 					Name string `json:"name"`
 				} `json:"metadata"`
 				Spec struct {
-					Spec struct {
+					Selectors any `json:"selectors,omitempty"`
+					Config    any `json:"config,omitempty"`
+					Devices   any `json:"devices,omitempty"`
+					Spec      struct {
 						Devices any `json:"devices"`
-					} `json:"spec"`
+					} `json:"spec,omitzero"`
 					Template struct {
 						Spec struct {
 							ReplicatedJobs any `json:"replicatedJobs"`
 						} `json:"spec"`
-					} `json:"template"`
+					} `json:"template,omitzero"`
 				} `json:"spec"`
 			}
 			if err := json.Unmarshal(dep.Raw, &obj); err != nil {
@@ -118,6 +109,10 @@ func TestPrepareJobDependenciesKeepsDeviceRequests(t *testing.T) {
 			switch {
 			case rawInputs[string(prepared.originals[i].Raw)]:
 				shown = json.RawMessage(dep.Raw)
+			case obj.Kind == "DeviceClass":
+				shown = obj.Spec
+			case obj.Spec.Devices != nil:
+				shown = obj.Spec.Devices
 			case obj.Spec.Spec.Devices != nil:
 				shown = obj.Spec.Spec.Devices
 			case input.ShowReplicatedJobs && obj.Spec.Template.Spec.ReplicatedJobs != nil:

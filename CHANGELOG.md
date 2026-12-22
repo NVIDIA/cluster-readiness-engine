@@ -15,6 +15,16 @@ followed them.
 
 ## [Unreleased]
 
+### Fixed
+
+- Per-job copies of a Workflow's job-scoped DeviceClass, ResourceClaim and
+  ResourceClaimTemplate dependencies keep their object keys, DeviceClass names and the
+  fields that describe devices or configure their driver as written (#673). Each was
+  given the per-job suffix when it equalled a renamed string, such as a class two
+  templates share, which left the worker pods Pending until `timeoutPerJob`. A class
+  that names a job-scoped DeviceClass dependency still follows its rename. No catalog
+  entry is affected.
+
 ## [0.17.0] - 2026-12-21
 
 ### Security
@@ -48,19 +58,6 @@ followed them.
   all of them in the GPU-less launcher (#677). Every MPI launcher now sets
   `PRTE_MCA_prte_default_hostfile` and `PRTE_MCA_plm_ssh_args`, which Open MPI 4
   ignores.
-- Per-job copies of a Workflow's job-scoped ResourceClaimTemplates keep their
-  DeviceClass names, CEL selectors and opaque config driver names as written
-  (#673). The copies are renamed by replacing every string equal to a dependency's
-  name or shared by two job-scoped dependencies, and these fields were rewritten too
-  when they equalled such a string: two templates on one DeviceClass, or a class named
-  like a claim, a request or an app label value, gave the copies a class with the
-  per-job suffix that no cluster defines, and the worker pods stayed Pending until
-  `timeoutPerJob`. A selector such as `true` shared with another dependency became an
-  expression the API server rejects, and two templates configuring one driver handed
-  their config to a driver name nothing serves. A class named `node` also renamed the
-  `node` replicatedJob and containers. No catalog entry renders such a Workflow;
-  hand-written Workflows hit it. A class that names a DeviceClass the Workflow itself
-  declares as a job-scoped dependency still follows that dependency's rename.
 
 ## [0.16.0] - 2026-12-14
 

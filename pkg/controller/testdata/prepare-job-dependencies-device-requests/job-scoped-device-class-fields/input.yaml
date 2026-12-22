@@ -1,0 +1,44 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+
+# A job-scoped DeviceClass with its own selectors and config. The selector
+# "true" equals an env value, and the config's driver and parameter equal the
+# claim name; all of them must reach the copy as written.
+jobSpec: '{"workload":{"trainJob":{"runtimeRef":{"name":"nccl-all-reduce-runtime"}}}}'
+showReplicatedJobs: true
+dependencies:
+- apiVersion: resource.k8s.io/v1
+  kind: DeviceClass
+  metadata: {name: my-class}
+  spec:
+    selectors:
+    - cel: {expression: "true"}
+    config:
+    - opaque: {driver: rdma, parameters: {mode: rdma}}
+- apiVersion: resource.k8s.io/v1
+  kind: ResourceClaimTemplate
+  metadata: {name: nccl-all-reduce-rdma}
+  spec:
+    spec:
+      devices:
+        requests:
+        - name: rdma
+          exactly: {deviceClassName: my-class}
+- apiVersion: trainer.kubeflow.org/v1alpha1
+  kind: TrainingRuntime
+  metadata: {name: nccl-all-reduce-runtime}
+  spec:
+    template:
+      spec:
+        replicatedJobs:
+        - name: node
+          template:
+            spec:
+              template:
+                spec:
+                  resourceClaims:
+                  - {name: rdma, resourceClaimTemplateName: nccl-all-reduce-rdma}
+                  containers:
+                  - name: node
+                    env:
+                    - {name: NVIDIA_DISABLE_REQUIRE, value: "true"}

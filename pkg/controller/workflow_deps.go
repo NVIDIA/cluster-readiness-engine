@@ -4,13 +4,12 @@
 package controller
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"maps"
+	"reflect"
 	"regexp"
 	"sort"
 	"strconv"
@@ -633,7 +632,7 @@ func prepareJobDependencies(
 		}
 	}
 
-	// Job-scoped DeviceClass dependencies, whose rename a template's class follows.
+	// Job-scoped DeviceClass dependencies, whose rename a deviceClassName follows.
 	jobDeviceClasses := make(map[string]bool)
 	for _, dep := range jobDeps {
 		if extractKind(dep.Raw) != kindDeviceClass {
@@ -660,13 +659,9 @@ func prepareJobDependencies(
 		if err != nil {
 			return preparedJob{}, fmt.Errorf("failed to rename job dependency: %w", err)
 		}
-		// Likewise a ResourceClaimTemplate's DeviceClass names, CEL selectors
-		// and config driver names, which name a cluster's DeviceClass or DRA
-		// driver and select its devices rather than refer to another
-		// dependency, and can equal a claim or label value that is renamed,
-		// unless a class names a job-scoped DeviceClass dependency that is
-		// renamed with it.
-		renamed, err = preserveDeviceRequests(dep.Raw, renamed, jobDeviceClasses)
+		// Likewise the fields of a device kind that describe the cluster's
+		// devices rather than refer to a dependency.
+		renamed, err = preserveDeviceFields(dep.Raw, renamed, replacements, jobDeviceClasses)
 		if err != nil {
 			return preparedJob{}, fmt.Errorf("failed to rename job dependency: %w", err)
 		}
@@ -850,177 +845,91 @@ func (r *WorkflowReconciler) deleteScopedDependency(
 	return false
 }
 
-// kindResourceClaimTemplate is the kind whose device requests
-// referenceStrings and preserveDeviceRequests leave alone.
-const kindResourceClaimTemplate = "ResourceClaimTemplate"
+const (
+	// keyDeviceClassName is the field that names a request's DeviceClass, and
+	// kindDeviceClass the one dependency kind it can refer to.
+	keyDeviceClassName = "deviceClassName"
+	kindDeviceClass    = "DeviceClass"
+)
 
-// kindDeviceClass is the one dependency kind a template's class may name and
-// follow through a rename (preserveDeviceRequests).
-const kindDeviceClass = "DeviceClass"
-
-// deviceRequestField is one string field of a ResourceClaimTemplate's device
-// claim that names a DeviceClass or a DRA driver, or holds a CEL selector.
-// class marks a DeviceClass name, the only one that can name a dependency.
-type deviceRequestField struct {
-	holder map[string]any
-	key    string
-	class  bool
+// deviceKinds are the resource.k8s.io kinds that name a DeviceClass or DRA
+// driver in the cluster and select its devices.
+var deviceKinds = map[string]bool{
+	kindDeviceClass:         true,
+	"ResourceClaim":         true,
+	"ResourceClaimTemplate": true,
 }
 
-// deviceRequestFields lists the DeviceClass names and CEL selector
-// expressions of a ResourceClaimTemplate's device requests, in document
-// order: on the request itself (the resource.k8s.io/v1beta1 shape), in its
-// exactly sub-request and in each firstAvailable alternative; then the driver
-// of each opaque config, which sits at devices.config[].opaque.driver in v1
-// and v1beta1 alike. They name a cluster's DeviceClass or driver and select
-// its devices, and one can equal a string that is a reference: a class named
-// "rdma" equals the claim and request name the Nscale fragment uses, a class
-// named "node" equals the MPI worker's replicatedJob name, and two templates
-// configuring one driver share its name. A config's requests are not listed:
-// they name requests of the template and follow their rename. Any other kind
-// has none.
-func deviceRequestFields(obj map[string]any) []deviceRequestField {
-	if kind, _ := obj["kind"].(string); kind != kindResourceClaimTemplate {
-		return nil
-	}
-	spec, _ := obj["spec"].(map[string]any)
-	inner, _ := spec["spec"].(map[string]any)
-	devices, _ := inner["devices"].(map[string]any)
-	requests, _ := devices["requests"].([]any)
-	var out []deviceRequestField
-	for _, r := range requests {
-		req, _ := r.(map[string]any)
-		out = appendDeviceSubRequestFields(out, req)
-		if exactly, ok := req["exactly"].(map[string]any); ok {
-			out = appendDeviceSubRequestFields(out, exactly)
-		}
-		alternatives, _ := req["firstAvailable"].([]any)
-		for _, a := range alternatives {
-			if sub, ok := a.(map[string]any); ok {
-				out = appendDeviceSubRequestFields(out, sub)
+// mapDeviceStrings replaces every string value under v with fn(key, value),
+// where key is the field that holds it. Object keys are left alone, and so are
+// the fields that only describe devices or configure their driver, which are
+// never references to another dependency.
+func mapDeviceStrings(v any, key string, fn func(key, value string) string) any {
+	switch val := v.(type) {
+	case string:
+		return fn(key, val)
+	case map[string]any:
+		for k, child := range val {
+			switch k {
+			case "cel", "opaque", "tolerations", "capacity":
+			default:
+				val[k] = mapDeviceStrings(child, k, fn)
 			}
 		}
-	}
-	configs, _ := devices["config"].([]any)
-	for _, c := range configs {
-		cfg, _ := c.(map[string]any)
-		opaque, _ := cfg["opaque"].(map[string]any)
-		if _, ok := opaque["driver"].(string); ok {
-			out = append(out, deviceRequestField{holder: opaque, key: "driver"})
+	case []any:
+		for i, child := range val {
+			val[i] = mapDeviceStrings(child, key, fn)
 		}
 	}
-	return out
+	return v
 }
 
-// appendDeviceSubRequestFields appends one device request's class name and
-// its selectors' CEL expressions.
-func appendDeviceSubRequestFields(out []deviceRequestField, sub map[string]any) []deviceRequestField {
-	if _, ok := sub["deviceClassName"].(string); ok {
-		out = append(out, deviceRequestField{holder: sub, key: "deviceClassName", class: true})
-	}
-	selectors, _ := sub["selectors"].([]any)
-	for _, s := range selectors {
-		sel, _ := s.(map[string]any)
-		celSel, _ := sel["cel"].(map[string]any)
-		if _, ok := celSel["expression"].(string); ok {
-			out = append(out, deviceRequestField{holder: celSel, key: "expression"})
-		}
-	}
-	return out
-}
-
-// referenceStrings returns the strings detectCrossRefs counts in a
-// dependency: all of them except the device request fields
-// deviceRequestFields lists. Counted, a class sharing a name with a string in
-// another dependency would be a cross-reference and renaming would rewrite
-// that string everywhere: a class named "node" would rename the "node"
-// replicatedJob and the worker and launcher containers, two templates on one
-// class would each be given a class nobody defined, and two configuring one
-// driver a driver that does not exist. A class that names a job-scoped
-// dependency is in the replacements regardless, as that dependency's name,
-// so excluding it here loses nothing.
+// referenceStrings returns the strings detectCrossRefs counts in a dependency.
+// A device kind's class names are left out with what mapDeviceStrings skips:
+// counted, a class named "node" would rename the "node" replicatedJob. A class
+// that names a job-scoped DeviceClass is renamed as that dependency's name.
 func referenceStrings(raw []byte) []string {
 	var obj map[string]any
-	if err := json.Unmarshal(raw, &obj); err != nil {
+	if !deviceKinds[extractKind(raw)] || json.Unmarshal(raw, &obj) != nil {
 		return collectAllStrings(raw)
 	}
-	for _, f := range deviceRequestFields(obj) {
-		delete(f.holder, f.key)
-	}
 	var result []string
-	walkStrings(obj, &result)
+	mapDeviceStrings(obj, "", func(key, value string) string {
+		if key != keyDeviceClassName {
+			result = append(result, value)
+		}
+		return value
+	})
 	return result
 }
 
-// preserveDeviceRequests puts back the device request fields of a renamed
-// ResourceClaimTemplate that suffixRaw rewrote, except a class that names a
-// job-scoped DeviceClass dependency (jobDeviceClasses). A hand-written
-// Workflow can declare its DeviceClass as a dependency, where the operator
-// has granted the controller deviceclasses (the chart's RBAC does not); the
-// class then refers to that dependency and follows its rename, as it always
-// has. Any other rewritten value only equalled a renamed string, such as a
-// claim named "rdma", an app label value or another dependency's name, and
-// left rewritten it would ask for a class nobody defined, select nothing or
-// configure a driver that does not exist.
-//
-// The fields of the two documents are paired by position. suffixRaw rewrites
-// every quoted string equal to a renamed name, object keys as well as values.
-// A rewritten value stays in place, and a rewritten key that is one of the
-// keys deviceRequestFields walks drops its field from the renamed document,
-// so the counts differ and renamed is returned unchanged rather than paired
-// wrongly.
-// Any other kind, or a copy with nothing to put back, is returned as it is,
-// not re-encoded. A copy that is re-encoded keeps its numbers as written
-// (decodeKeepingNumbers).
-func preserveDeviceRequests(original, renamed []byte, jobDeviceClasses map[string]bool) ([]byte, error) {
-	if extractKind(original) != kindResourceClaimTemplate {
+// preserveDeviceFields undoes what suffixRaw rewrote in a device kind without
+// it being a reference: object keys, what mapDeviceStrings skips, and class
+// names other than those of jobDeviceClasses, the job-scoped DeviceClasses.
+// It renames original again by field instead of repairing renamed, whose keys
+// may no longer line up. When the two agree, renamed keeps its bytes.
+func preserveDeviceFields(original, renamed []byte, replacements map[string]string, jobDeviceClasses map[string]bool) ([]byte, error) {
+	if !deviceKinds[extractKind(original)] {
 		return renamed, nil
 	}
-	before, err := decodeKeepingNumbers(original)
-	if err != nil {
+	var want, got map[string]any
+	if err := json.Unmarshal(original, &want); err != nil {
 		return nil, fmt.Errorf("unmarshal pre-rename dependency: %w", err)
 	}
-	after, err := decodeKeepingNumbers(renamed)
-	if err != nil {
+	if err := json.Unmarshal(renamed, &got); err != nil {
 		return nil, fmt.Errorf("unmarshal renamed dependency: %w", err)
 	}
-	src, dst := deviceRequestFields(before), deviceRequestFields(after)
-	if len(src) == 0 || len(src) != len(dst) {
+	mapDeviceStrings(want, "", func(key, value string) string {
+		newName, ok := replacements[value]
+		if !ok || (key == keyDeviceClassName && !jobDeviceClasses[value]) {
+			return value
+		}
+		return newName
+	})
+	if reflect.DeepEqual(want, got) {
 		return renamed, nil
 	}
-	changed := false
-	for i := range dst {
-		want, _ := src[i].holder[src[i].key].(string)
-		if src[i].class && jobDeviceClasses[want] {
-			continue
-		}
-		if got, _ := dst[i].holder[dst[i].key].(string); got != want {
-			dst[i].holder[dst[i].key] = want
-			changed = true
-		}
-	}
-	if !changed {
-		return renamed, nil
-	}
-	return json.Marshal(after)
-}
-
-// decodeKeepingNumbers decodes a JSON object as json.Unmarshal does, except
-// that numbers are kept as json.Number. Re-encoded, each number is written as
-// its original token; decoded as float64, an integer past 2^53, such as one in
-// a driver's opaque config parameters, would be written rounded.
-func decodeKeepingNumbers(data []byte) (map[string]any, error) {
-	dec := json.NewDecoder(bytes.NewReader(data))
-	dec.UseNumber()
-	var obj map[string]any
-	if err := dec.Decode(&obj); err != nil {
-		return nil, err
-	}
-	// Like json.Unmarshal, reject anything after the document.
-	if _, err := dec.Token(); !errors.Is(err, io.EOF) {
-		return nil, errors.New("unexpected data after top-level value")
-	}
-	return obj, nil
+	return json.Marshal(want)
 }
 
 // collectAllStrings recursively walks a JSON value and collects all string values.

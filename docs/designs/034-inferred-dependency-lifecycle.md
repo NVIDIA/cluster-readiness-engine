@@ -2,6 +2,8 @@
 
 > **Supersedes:** ADR-011 (internal; predates the public repository) (Workflow Dependency Lifecycle Management)
 
+> **Amended:** 2026-12-22 — cross-reference detection and renaming leave DRA device fields alone ([issue #673](https://github.com/NVIDIA/cluster-readiness-engine/issues/673)). See [Amendments](#amendments).
+
 ## Context
 
 ADR-011 introduced `LifecycleSpec` with explicit `scope`, `createBefore`, `cleanup`, and `crossRefNames` fields on each dependency. In practice, this produces boilerplate: every job-scoped dependency must declare `scope: job`, `createBefore: job`, `cleanup: auto`, and `crossRefNames`. The information is redundant — the controller can infer all of it from the dependency graph itself.
@@ -102,6 +104,16 @@ Remove all `lifecycle` blocks from catalog YAML entries. The inference engine de
 
 - `cleanup: never` removal affects one integration test (`workflow-with-dependencies` where a TrainingRuntime had `cleanup: never`). The test is updated to always auto-cleanup.
 - Namespace strings cannot cause false promotion because `metadata.namespace` values would need to match another dep's `metadata.name`, which is unlikely in practice.
+
+## Amendments
+
+### 2026-12-22 — DRA device fields are not references
+
+Counting every name-shaped string, as decision 2 and *Detect Cross-References* describe, also counted strings that name something in the cluster. Two ResourceClaimTemplates on one DeviceClass made the class a cross-reference, and both copies asked for a suffixed class that does not exist ([issue #673](https://github.com/NVIDIA/cluster-readiness-engine/issues/673)).
+
+In a DeviceClass, ResourceClaim or ResourceClaimTemplate, `deviceClassName` and the fields that only describe devices or configure their driver (`cel`, `opaque`, `tolerations`, `capacity`) are no longer counted. They also reach the per-job copy as written when they equal a string that is renamed, as do the object's keys. One exception: a `deviceClassName` that names a job-scoped DeviceClass dependency follows its rename.
+
+This also corrects the first *Negative* consequence. A shared label value is still a cross-reference, but suffixing it was not harmless when a device field equalled it.
 
 ## References
 
