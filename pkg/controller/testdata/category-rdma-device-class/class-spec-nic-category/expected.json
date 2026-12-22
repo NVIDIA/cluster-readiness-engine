@@ -1,0 +1,18 @@
+{
+  "platform": "onprem",
+  "gpuArchitecture": "b200",
+  "categories": [
+    {
+      "category": "communication/nccl-all-reduce",
+      "workflow": "c4-communication-nccl-all-2d888",
+      "nicResourceName": "rdma/ib"
+    },
+    {
+      "category": "communication/nccl-all-gather",
+      "workflow": "c4-communication-nccl-all-89db3",
+      "networkAttachments": [
+        "nvcre/r0=nvidia.com/r0"
+      ]
+    }
+  ]
+}

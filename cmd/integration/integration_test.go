@@ -1595,6 +1595,13 @@ func objectForKind(kind string) (client.Object, bool, error) {
 		obj := &unstructured.Unstructured{}
 		obj.SetGroupVersionKind(trainerv1alpha1.GroupVersion.WithKind("TrainingRuntime"))
 		return obj, true, nil
+	case "ResourceClaimTemplate":
+		// Unstructured for the same reason as TrainingRuntime.
+		obj := &unstructured.Unstructured{}
+		obj.SetGroupVersionKind(schema.GroupVersionKind{
+			Group: "resource.k8s.io", Version: "v1", Kind: "ResourceClaimTemplate",
+		})
+		return obj, true, nil
 	case "Pod":
 		return &corev1.Pod{}, true, nil
 	case "BatchJob":

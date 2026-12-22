@@ -1,0 +1,33 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+
+# rdmaDeviceClassName on on-prem RTX PRO 6000 nodes with no mlnxPerNode
+# (ADR-113). The architecture has no NIC count of its own (0 in
+# gpu-defaults.yaml), so the claim would ask for no NICs. The Certification
+# fails with RDMADeviceClassValidationFailed before any Workflow exists, and
+# the message asks for mlnxPerNode.
+apiVersion: v1
+kind: Node
+metadata:
+  name: onprem-rtx-dra-node-01
+  labels:
+    nvidia.com/gpu.present: "true"
+    nvidia.com/gpu.product: NVIDIA-RTX-PRO-6000-Blackwell-Server-Edition
+    kubernetes.io/hostname: onprem-rtx-dra-node-01
+status:
+  allocatable:
+    nvidia.com/gpu: "8"
+---
+apiVersion: nvcre.nvidia.com/v1alpha1
+kind: Certification
+metadata:
+  name: onprem-rtx-dra
+  namespace: default
+spec:
+  target:
+    nodeSelector:
+      nvidia.com/gpu.product: NVIDIA-RTX-PRO-6000-Blackwell-Server-Edition
+  rdmaDeviceClassName: dranet-rdma
+  categories:
+    - domain: communication
+      variant: nccl-all-reduce

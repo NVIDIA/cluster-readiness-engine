@@ -1,0 +1,18 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+
+# The --dry-run path on nodes with no nvidia.com/gpu.product label, and a
+# nodeSelector without one: there is no GPU architecture, so there is no
+# mlnxPerNode default to check. The count check stands aside and the render
+# reports the missing architecture, which is the real problem.
+dryRun: true
+nodes:
+  - metadata:
+      name: gpu-0
+      labels:
+        nvidia.com/gpu.present: "true"
+    spec:
+      providerID: ""
+    status:
+      allocatable:
+        nvidia.com/gpu: "8"

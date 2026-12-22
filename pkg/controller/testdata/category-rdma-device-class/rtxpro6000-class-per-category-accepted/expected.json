@@ -1,0 +1,15 @@
+{
+  "platform": "onprem",
+  "gpuArchitecture": "rtxpro6000",
+  "categories": [
+    {
+      "category": "diagnostics/dcgm-level4",
+      "workflow": "c4-diagnostics-dcgm-level4"
+    },
+    {
+      "category": "communication/nccl-all-reduce",
+      "workflow": "c4-communication-nccl-all-43c02",
+      "rdmaDeviceClassName": "dranet-rdma"
+    }
+  ]
+}

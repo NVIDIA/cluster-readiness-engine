@@ -1,0 +1,16 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+
+# A spec-level class that every category replaces with nicResourceName
+# resolves to no class anywhere, so nothing is refused off on-prem.
+platform: aws
+gpuArchitecture: b200
+certification:
+  metadata:
+    name: c4
+  spec:
+    rdmaDeviceClassName: dranet-rdma
+    categories:
+    - domain: communication
+      variant: nccl-all-reduce
+      options: {nicResourceName: rdma/ib}

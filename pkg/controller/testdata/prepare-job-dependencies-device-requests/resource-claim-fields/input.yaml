@@ -1,0 +1,36 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+
+# A ResourceClaim has the same device claim one level shallower. Its class,
+# selector, driver and parameter equal the claim name and must be kept, while
+# the request names follow the rename.
+jobSpec: '{"workload":{"trainJob":{"runtimeRef":{"name":"nccl-all-reduce-runtime"}}}}'
+dependencies:
+- apiVersion: resource.k8s.io/v1
+  kind: ResourceClaim
+  metadata: {name: nccl-all-reduce-rdma}
+  spec:
+    devices:
+      requests:
+      - name: rdma
+        exactly:
+          deviceClassName: rdma
+          selectors:
+          - cel: {expression: rdma}
+      config:
+      - requests: [rdma]
+        opaque: {driver: rdma, parameters: {mode: rdma}}
+- apiVersion: trainer.kubeflow.org/v1alpha1
+  kind: TrainingRuntime
+  metadata: {name: nccl-all-reduce-runtime}
+  spec:
+    template:
+      spec:
+        replicatedJobs:
+        - name: node
+          template:
+            spec:
+              template:
+                spec:
+                  resourceClaims:
+                  - {name: rdma, resourceClaimName: nccl-all-reduce-rdma}

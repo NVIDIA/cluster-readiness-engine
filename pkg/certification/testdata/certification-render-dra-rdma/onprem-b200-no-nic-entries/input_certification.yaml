@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+
+# dcgm-level4 runs on the host network and nccl-loopback-nvswitch never
+# crosses a NIC, so neither calls the DRA block (ADR-085 decision 9): no
+# claim template, no claim, and no extra applied override, even with the
+# option set at the spec level.
+apiVersion: nvcre.nvidia.com/v1alpha1
+kind: Certification
+metadata:
+  name: dra-b200-nonic
+spec:
+  target:
+    nodeSelector:
+      nvidia.com/gpu.product: NVIDIA-B200
+  rdmaDeviceClassName: dranet-rdma
+  categories:
+    - domain: diagnostics
+      variant: dcgm-level4
+    - domain: communication
+      variant: nccl-loopback-nvswitch

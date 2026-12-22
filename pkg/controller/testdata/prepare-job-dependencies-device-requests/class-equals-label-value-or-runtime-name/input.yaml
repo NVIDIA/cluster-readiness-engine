@@ -1,0 +1,38 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+
+# Classes equal to other strings that are renamed: the app label value both
+# dependencies carry (a cross-reference) and the runtime's name (a dependency
+# name). Only a DeviceClass dependency's name makes a class follow a rename;
+# these are coincidences, so both classes reach the copy verbatim.
+jobSpec: '{"workload":{"trainJob":{"runtimeRef":{"name":"nccl-all-reduce-runtime"}}}}'
+dependencies:
+- apiVersion: resource.k8s.io/v1
+  kind: ResourceClaimTemplate
+  metadata:
+    name: nccl-all-reduce-rdma
+    labels: {app: nccl-all-reduce}
+  spec:
+    spec:
+      devices:
+        requests:
+        - name: rdma
+          exactly: {deviceClassName: nccl-all-reduce}
+        - name: nic
+          exactly: {deviceClassName: nccl-all-reduce-runtime}
+- apiVersion: trainer.kubeflow.org/v1alpha1
+  kind: TrainingRuntime
+  metadata:
+    name: nccl-all-reduce-runtime
+    labels: {app: nccl-all-reduce}
+  spec:
+    template:
+      spec:
+        replicatedJobs:
+        - name: node
+          template:
+            spec:
+              template:
+                spec:
+                  resourceClaims:
+                  - {name: rdma, resourceClaimTemplateName: nccl-all-reduce-rdma}

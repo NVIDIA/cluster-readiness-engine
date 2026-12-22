@@ -1,0 +1,29 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+
+# The shape of the KubeVirt cluster in ADR-113: two InfiniBand rails per node
+# claimed through DraNet, narrowed by a selector that keeps the RoCE storage
+# NICs out. The selector holds double quotes and must reach the claim
+# verbatim. The HGX block still contributes its GPU toleration, but no NIC
+# extended resource: rdmaDeviceClassName skips NIC detection and
+# nicResourceName is unset. all-gather and alltoall are rendered here because
+# no other case renders them with a class; all-reduce and nccl-loopback take
+# the same block in the other cases.
+apiVersion: nvcre.nvidia.com/v1alpha1
+kind: Certification
+metadata:
+  name: dra-b200
+spec:
+  target:
+    nodeSelector:
+      nvidia.com/gpu.product: NVIDIA-B200
+  nodesPerJob: 2
+  rdmaDeviceClassName: dranet-rdma
+  rdmaDeviceSelector: >-
+    device.attributes["dra.net"].?ifName.orValue("ib").startsWith("ib")
+  mlnxPerNode: 2
+  categories:
+    - domain: communication
+      variant: nccl-all-gather
+    - domain: communication
+      variant: nccl-alltoall
