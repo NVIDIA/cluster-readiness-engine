@@ -33,7 +33,7 @@ const openVEXDoc = "../../.openvex.json"
 // Grype derives the OCI product PURL from the registry repository BASENAME, not
 // the full path and not org.opencontainers.image.title. Verified against the
 // published image with grype v0.118.0 -- the version the pinned scan-action
-// installs:
+// installed at the time:
 //
 //	pkg:oci/manager                                 -> suppression applies
 //	pkg:oci/cluster-readiness-engine/manager        -> no match

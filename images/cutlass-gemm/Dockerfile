@@ -14,11 +14,26 @@
 # ---------------------------------------------------------------------------
 # Pins. Neither of the first two is free to move down.
 #
-# CUDA 13.0.2, because B300 needs CUDA 13.0 or newer and native sm_103 code
-# (docs/operations/faq.md, and the AWS P6-B300 requirements it cites). 13.0.2
-# specifically because that is the CUDA version this catalog's own AWS B300
-# NCCL image already pins, so the harness and the collective entries agree on
-# a toolkit for the same hardware.
+# CUDA 13.5.1. The floor has not moved and still binds: B300 needs CUDA 13.0
+# or newer and native sm_103 code (docs/operations/faq.md, and the AWS P6-B300
+# requirements it cites), so this pin may rise but must never fall below 13.0.
+#
+# Within that floor it tracks the newest patch published for this Ubuntu
+# release rather than the one the catalog's B300 NCCL image uses, because of
+# where the harness image's Ubuntu packages come from. Every one of them is
+# inherited from this base and is no fresher than the day the base was built,
+# and what the weekly image scan reports on is the published harness image. The
+# 13.0.2 base was built 2025-10-10 and has not been rebuilt since, so rebuilding
+# the harness image against it changes nothing; the 13.5.1 base was built
+# 2026-12-07, and sixteen of the twenty findings the weekly scan reported
+# against the 13.0.2 base are already fixed in it.
+#
+# The cost is that the harness and the collective entries do not agree at the
+# patch level. The catalog's AWS B300 NCCL images pin cuda13.0.2
+# (pkg/catalog/entries/_lib/deps/aws-b300-efa-runtime-patch-comm.yaml and the
+# nccl-* entries), and that tag is AWS's rather than ours to move. That is
+# accepted here, not overlooked: what the two have to agree on for the same
+# hardware is the major version floor, which both clear, not the patch.
 #
 # CUTLASS v4.2.0, because that is the first release carrying sm103. An earlier
 # pin here was v3.9.2, which knows sm100 and sm120 but not sm103: the build
@@ -28,7 +43,7 @@
 # v4.2.0 covers every architecture in CUTLASS_ARCHS below; a bump may raise it
 # but must not lower it past 4.2.0.
 # ---------------------------------------------------------------------------
-ARG CUDA_VERSION=13.0.2
+ARG CUDA_VERSION=13.5.1
 ARG UBUNTU_VERSION=24.04
 ARG CUTLASS_REF=v4.2.0
 
@@ -143,11 +158,44 @@ RUN set -eux; \
 # ---------------------------------------------------------------------------
 FROM nvcr.io/nvidia/cuda:${CUDA_VERSION}-runtime-ubuntu${UBUNTU_VERSION}
 
-# The harness needs a shell with mapfile (bash), awk, and nvidia-smi. awk is
-# gawk or mawk from the base; nvidia-smi arrives from the container runtime's
-# driver mount, not from the image.
+# The harness needs a shell with mapfile (bash), awk, and nvidia-smi. The base
+# carries bash and mawk, both of which Ubuntu marks required, so they are in
+# any noble image; gawk is not, and the first install below brings it in.
+# nvidia-smi arrives from the container runtime's driver mount, not from the
+# image.
+#
+# The second install upgrades packages the base already carries, and it is here
+# even though the CUDA pin above tracks the newest published patch, because a
+# base image is a snapshot: its Ubuntu packages are no fresher than the day it
+# was built, and a fix published after that date can reach the image only from
+# the archive at our own build time. Against the 13.5.1 base, built 2026-12-07,
+# that is glibc (libc6, libc-bin) and shadow (login, passwd), both published in
+# December 2026. The rest of the list is already current in that base and
+# upgrades to nothing; those names stay so the list covers every package the
+# weekly scan reported a finding against and does not have to be re-derived at
+# the next base bump.
+#
+# It is a separate install from bash and gawk because --only-upgrade never
+# installs a package that is not already present, and gawk is not in the base.
+# Folded into one list the gawk name would be accepted and silently skipped,
+# the sweep would parse the profiler's CSV with the base's mawk instead, and
+# nothing would announce the substitution.
+#
+# An explicit list rather than a blanket `apt-get upgrade`, so the step can move
+# only the packages named and cannot drag the CUDA runtime libraries with it:
+# an upgrade that quietly replaced the toolkit would defeat the pin above and
+# would not announce itself. No versions in the list either, because a pinned
+# security-pocket version fails the build on the day the archive supersedes it.
+#
+# This is the only apt upgrade in the repository. The builder stage deliberately
+# does not get one: nothing from it is shipped except the profiler binary and
+# libcutlass, so its package set never reaches a published image.
 RUN apt-get update \
     && apt-get install -y --no-install-recommends bash gawk \
+    && apt-get install -y --no-install-recommends --only-upgrade \
+        openssl libssl3t64 apt libapt-pkg6.0t64 libc6 libc-bin login passwd \
+        dirmngr gnupg gnupg-utils gnupg2 gpg gpg-agent gpgconf gpgsm gpgv \
+        keyboxd \
     && rm -rf /var/lib/apt/lists/*
 
 COPY --from=build /out/bin/cutlass_profiler /usr/local/bin/cutlass_profiler
