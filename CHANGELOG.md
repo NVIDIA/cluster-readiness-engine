@@ -15,6 +15,16 @@ followed them.
 
 ## [Unreleased]
 
+### Fixed
+
+- Per-job copies of a Workflow's job-scoped DeviceClass, ResourceClaim and
+  ResourceClaimTemplate dependencies keep their object keys, DeviceClass names and the
+  fields that describe devices or configure their driver as written (#673). Each was
+  given the per-job suffix when it equalled a renamed string, such as a class two
+  templates share, which left the worker pods Pending until `timeoutPerJob`. A class
+  that names a job-scoped DeviceClass dependency still follows its rename. No catalog
+  entry is affected.
+
 ## [0.17.0] - 2026-12-21
 
 ### Security

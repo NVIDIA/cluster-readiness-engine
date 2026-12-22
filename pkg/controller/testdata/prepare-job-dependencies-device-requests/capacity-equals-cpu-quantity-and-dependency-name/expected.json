@@ -1,0 +1,61 @@
+{
+  "crossReferences": [
+    "rdma"
+  ],
+  "copies": {
+    "ConfigMap/100k-89129-job": {},
+    "ResourceClaimTemplate/nccl-all-reduce-rdma-89129-job": {
+      "requests": [
+        {
+          "exactly": {
+            "capacity": {
+              "requests": {
+                "bandwidth": "100k",
+                "cores": "500m"
+              }
+            },
+            "deviceClassName": "dranet-rdma"
+          },
+          "name": "rdma-89129-job"
+        }
+      ]
+    },
+    "TrainingRuntime/nccl-all-reduce-runtime-89129-job": [
+      {
+        "name": "node",
+        "template": {
+          "spec": {
+            "template": {
+              "spec": {
+                "containers": [
+                  {
+                    "name": "node",
+                    "resources": {
+                      "requests": {
+                        "cpu": "500m"
+                      }
+                    }
+                  }
+                ],
+                "resourceClaims": [
+                  {
+                    "name": "rdma-89129-job",
+                    "resourceClaimTemplateName": "nccl-all-reduce-rdma-89129-job"
+                  }
+                ],
+                "volumes": [
+                  {
+                    "configMap": {
+                      "name": "100k-89129-job"
+                    },
+                    "name": "settings"
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    ]
+  }
+}

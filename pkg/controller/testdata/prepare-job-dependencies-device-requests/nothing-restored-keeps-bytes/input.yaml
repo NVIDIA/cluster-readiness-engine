@@ -1,0 +1,24 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+
+# Control: a template with nothing to put back is returned as renaming
+# produced it, not re-encoded. Its copy is reported whole and keeps the key
+# order written here, which is not sorted.
+jobSpec: '{"workload":{"trainJob":{"runtimeRef":{"name":"nccl-all-reduce-runtime"}}}}'
+rawDependencies:
+- '{"kind":"ResourceClaimTemplate","apiVersion":"resource.k8s.io/v1","spec":{"spec":{"devices":{"requests":[{"name":"rdma","exactly":{"deviceClassName":"dranet-rdma"}}]}}},"metadata":{"name":"nccl-all-reduce-rdma"}}'
+dependencies:
+- apiVersion: trainer.kubeflow.org/v1alpha1
+  kind: TrainingRuntime
+  metadata: {name: nccl-all-reduce-runtime}
+  spec:
+    template:
+      spec:
+        replicatedJobs:
+        - name: node
+          template:
+            spec:
+              template:
+                spec:
+                  resourceClaims:
+                  - {name: rdma, resourceClaimTemplateName: nccl-all-reduce-rdma}

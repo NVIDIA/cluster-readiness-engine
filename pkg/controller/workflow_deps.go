@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"reflect"
 	"regexp"
 	"sort"
 	"strconv"
@@ -188,7 +189,7 @@ func detectCrossRefs(jobDeps []nvcrev1alpha1.DependencySpec) map[string]bool {
 	for _, dep := range jobDeps {
 		// Track unique strings per dep to avoid counting duplicates within one dep
 		seen := make(map[string]bool)
-		for _, s := range collectAllStrings(dep.Raw) {
+		for _, s := range referenceStrings(dep.Raw) {
 			if seen[s] || !isResourceName(s) || depNames[s] {
 				continue
 			}
@@ -631,6 +632,17 @@ func prepareJobDependencies(
 		}
 	}
 
+	// Job-scoped DeviceClass dependencies, whose rename a deviceClassName follows.
+	jobDeviceClasses := make(map[string]bool)
+	for _, dep := range jobDeps {
+		if extractKind(dep.Raw) != kindDeviceClass {
+			continue
+		}
+		if name := extractMetadataName(dep.Raw); name != "" {
+			jobDeviceClasses[name] = true
+		}
+	}
+
 	// Renamed copies of the job-scoped dependencies, built whether or not this
 	// reconcile creates them, so the idempotent path still reports the set the
 	// patched spec references.
@@ -644,6 +656,12 @@ func prepareJobDependencies(
 	for i, dep := range jobDeps {
 		renamed, err := platform.PreserveSchedulingFields(
 			dep.Raw, []byte(suffixRaw(dep.Raw, replacements)), workflow.Spec.GangScheduler)
+		if err != nil {
+			return preparedJob{}, fmt.Errorf("failed to rename job dependency: %w", err)
+		}
+		// Likewise the fields of a device kind that describe the cluster's
+		// devices rather than refer to a dependency.
+		renamed, err = preserveDeviceFields(dep.Raw, renamed, replacements, jobDeviceClasses)
 		if err != nil {
 			return preparedJob{}, fmt.Errorf("failed to rename job dependency: %w", err)
 		}
@@ -825,6 +843,93 @@ func (r *WorkflowReconciler) deleteScopedDependency(
 		return true
 	}
 	return false
+}
+
+const (
+	// keyDeviceClassName is the field that names a request's DeviceClass, and
+	// kindDeviceClass the one dependency kind it can refer to.
+	keyDeviceClassName = "deviceClassName"
+	kindDeviceClass    = "DeviceClass"
+)
+
+// deviceKinds are the resource.k8s.io kinds that name a DeviceClass or DRA
+// driver in the cluster and select its devices.
+var deviceKinds = map[string]bool{
+	kindDeviceClass:         true,
+	"ResourceClaim":         true,
+	"ResourceClaimTemplate": true,
+}
+
+// mapDeviceStrings replaces every string value under v with fn(key, value),
+// where key is the field that holds it. Object keys are left alone, and so are
+// the fields that only describe devices or configure their driver, which are
+// never references to another dependency.
+func mapDeviceStrings(v any, key string, fn func(key, value string) string) any {
+	switch val := v.(type) {
+	case string:
+		return fn(key, val)
+	case map[string]any:
+		for k, child := range val {
+			switch k {
+			case "cel", "opaque", "tolerations", "capacity":
+			default:
+				val[k] = mapDeviceStrings(child, k, fn)
+			}
+		}
+	case []any:
+		for i, child := range val {
+			val[i] = mapDeviceStrings(child, key, fn)
+		}
+	}
+	return v
+}
+
+// referenceStrings returns the strings detectCrossRefs counts in a dependency.
+// A device kind's class names are left out with what mapDeviceStrings skips:
+// counted, a class named "node" would rename the "node" replicatedJob. A class
+// that names a job-scoped DeviceClass is renamed as that dependency's name.
+func referenceStrings(raw []byte) []string {
+	var obj map[string]any
+	if !deviceKinds[extractKind(raw)] || json.Unmarshal(raw, &obj) != nil {
+		return collectAllStrings(raw)
+	}
+	var result []string
+	mapDeviceStrings(obj, "", func(key, value string) string {
+		if key != keyDeviceClassName {
+			result = append(result, value)
+		}
+		return value
+	})
+	return result
+}
+
+// preserveDeviceFields undoes what suffixRaw rewrote in a device kind without
+// it being a reference: object keys, what mapDeviceStrings skips, and class
+// names other than those of jobDeviceClasses, the job-scoped DeviceClasses.
+// It renames original again by field instead of repairing renamed, whose keys
+// may no longer line up. When the two agree, renamed keeps its bytes.
+func preserveDeviceFields(original, renamed []byte, replacements map[string]string, jobDeviceClasses map[string]bool) ([]byte, error) {
+	if !deviceKinds[extractKind(original)] {
+		return renamed, nil
+	}
+	var want, got map[string]any
+	if err := json.Unmarshal(original, &want); err != nil {
+		return nil, fmt.Errorf("unmarshal pre-rename dependency: %w", err)
+	}
+	if err := json.Unmarshal(renamed, &got); err != nil {
+		return nil, fmt.Errorf("unmarshal renamed dependency: %w", err)
+	}
+	mapDeviceStrings(want, "", func(key, value string) string {
+		newName, ok := replacements[value]
+		if !ok || (key == keyDeviceClassName && !jobDeviceClasses[value]) {
+			return value
+		}
+		return newName
+	})
+	if reflect.DeepEqual(want, got) {
+		return renamed, nil
+	}
+	return json.Marshal(want)
 }
 
 // collectAllStrings recursively walks a JSON value and collects all string values.
