@@ -1,0 +1,105 @@
+{
+  "Job/test-bw-nodata": {
+    "kind": "Job",
+    "apiVersion": "nvcre.nvidia.com/v1alpha1",
+    "metadata": {
+      "name": "test-bw-nodata",
+      "namespace": "default",
+      "finalizers": [
+        "nvcre.nvidia.com/finalizer"
+      ]
+    },
+    "spec": {
+      "workload": {
+        "trainJob": {
+          "runtimeRef": {
+            "name": "test-runtime",
+            "apiGroup": "trainer.kubeflow.org",
+            "kind": "TrainingRuntime"
+          },
+          "trainer": {
+            "image": "test-image:latest",
+            "command": [
+              "mpirun"
+            ],
+            "numNodes": 1
+          },
+          "suspend": false,
+          "managedBy": "trainer.kubeflow.org/trainjob-controller"
+        }
+      },
+      "bandwidthMeasurement": {
+        "logProfileRef": "nccl-bandwidth",
+        "testType": "all_reduce"
+      },
+      "thresholds": {
+        "busBandwidthGBps": "value \u003e= 400"
+      },
+      "measurementTimeout": "1m0s"
+    },
+    "status": {
+      "conditions": [
+        {
+          "type": "InProgress",
+          "status": "False",
+          "observedGeneration": 1,
+          "lastTransitionTime": null,
+          "reason": "NotApplicable",
+          "message": ""
+        },
+        {
+          "type": "Succeeded",
+          "status": "True",
+          "observedGeneration": 1,
+          "lastTransitionTime": null,
+          "reason": "WorkloadCompleted",
+          "message": "Workload TrainJob/test-bw-nodata-workload completed: All workers completed"
+        },
+        {
+          "type": "Failed",
+          "status": "False",
+          "observedGeneration": 1,
+          "lastTransitionTime": null,
+          "reason": "NotApplicable",
+          "message": ""
+        },
+        {
+          "type": "ValidationFailed",
+          "status": "True",
+          "observedGeneration": 1,
+          "lastTransitionTime": null,
+          "reason": "MeasurementUnavailable",
+          "message": "BandwidthMeasurement test-bw-nodata-bandwidth completed without final results (NoDataCollected): Job succeeded but no bandwidth data was parsed; check spec.logProfileRef"
+        }
+      ],
+      "workloadRef": {
+        "apiVersion": "trainer.kubeflow.org/v1alpha1",
+        "kind": "TrainJob",
+        "name": "test-bw-nodata-workload",
+        "namespace": "default"
+      }
+    }
+  },
+  "events": [
+    {
+      "type": "Normal",
+      "reason": "WorkloadCompleted",
+      "message": "Workload TrainJob/test-bw-nodata-workload completed: All workers completed",
+      "involvedObject": {
+        "kind": "Job",
+        "name": "test-bw-nodata"
+      },
+      "count": 1
+    },
+    {
+      "type": "Warning",
+      "reason": "MeasurementUnavailable",
+      "message": "BandwidthMeasurement test-bw-nodata-bandwidth completed without final results (NoDataCollected): Job succeeded but no bandwidth data was parsed; check spec.logProfileRef",
+      "involvedObject": {
+        "kind": "Job",
+        "name": "test-bw-nodata"
+      },
+      "count": 1
+    }
+  ]
+}

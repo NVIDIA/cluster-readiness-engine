@@ -1,0 +1,11 @@
+# Normal Complete/JobSucceeded with results below the threshold fails with ThresholdViolated.
+thresholds:
+  busBandwidthGBps: "value >= 400"
+bandwidthComplete: true
+bandwidthReason: JobSucceeded
+bandwidthMessage: "Job succeeded"
+results:
+  - sizeBytes: 1073741824
+    algBW: "200.00"
+    busBW: "350.00"
+    samples: 1

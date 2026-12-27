@@ -1,0 +1,6 @@
+# A measurement that never completes still falls back to MeasurementTimeout
+# once measurementTimeout elapses.
+thresholds:
+  busBandwidthGBps: "value >= 400"
+succeededAgo: 10m
+bandwidthComplete: false

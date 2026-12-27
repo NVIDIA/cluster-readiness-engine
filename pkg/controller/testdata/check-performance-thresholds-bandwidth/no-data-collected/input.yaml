@@ -1,0 +1,7 @@
+# Complete/NoDataCollected fails bandwidth thresholds at once instead of waiting
+# out measurementTimeout.
+thresholds:
+  busBandwidthGBps: "value >= 400"
+bandwidthComplete: true
+bandwidthReason: NoDataCollected
+bandwidthMessage: "Job succeeded but no bandwidth data was parsed; check spec.logProfileRef"

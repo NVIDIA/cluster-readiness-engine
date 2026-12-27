@@ -1,0 +1,12 @@
+{
+  "requeue": false,
+  "validationFailed": {
+    "type": "ValidationFailed",
+    "status": "True",
+    "reason": "MeasurementUnavailable",
+    "message": "BandwidthMeasurement j-bandwidth completed without final results (NoDataCollected): Job succeeded but no bandwidth data was parsed; check spec.logProfileRef"
+  },
+  "events": [
+    "Warning MeasurementUnavailable BandwidthMeasurement j-bandwidth completed without final results (NoDataCollected): Job succeeded but no bandwidth data was parsed; check spec.logProfileRef"
+  ]
+}

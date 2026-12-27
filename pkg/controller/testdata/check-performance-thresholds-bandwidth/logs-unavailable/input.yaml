@@ -1,0 +1,11 @@
+# Complete/LogsUnavailable fails at once even when provisional results exist.
+thresholds:
+  busBandwidthGBps: "value >= 400"
+bandwidthComplete: true
+bandwidthReason: LogsUnavailable
+bandwidthMessage: "Job succeeded but its log could not be read in full (log line exceeds limit); results are provisional and are not used for threshold evaluation"
+results:
+  - sizeBytes: 1073741824
+    algBW: "450.2"
+    busBW: "980.1"
+    samples: 1

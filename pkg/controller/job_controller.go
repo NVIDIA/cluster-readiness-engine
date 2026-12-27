@@ -96,6 +96,10 @@ const (
 	// measurement data did not arrive within the allowed window.
 	reasonMeasurementTimeout = "MeasurementTimeout"
 
+	// reasonMeasurementUnavailable indicates threshold validation failed because
+	// a required measurement completed without producing final results.
+	reasonMeasurementUnavailable = "MeasurementUnavailable"
+
 	// reasonThresholdsMet indicates threshold validation passed explicitly.
 	reasonThresholdsMet = "ThresholdsMet"
 
@@ -1334,6 +1338,20 @@ func (r *JobReconciler) checkPerformanceThresholds(ctx context.Context, job *nvc
 	measured := collectJobMeasuredValues(ctx, r.Client, job)
 
 	if missing := missingJobThresholdKeys(job.Spec.Thresholds, measured); len(missing) > 0 {
+		// If a required BandwidthMeasurement has already completed without final
+		// results (e.g., NoDataCollected or LogsUnavailable), final bandwidth
+		// values will never arrive. Fail immediately with the measurement's
+		// cause instead of waiting out measurementTimeout (issue #450).
+		if hasBandwidthThresholdKey(missing) {
+			if msg, unavailable := bandwidthMeasurementUnavailable(findJobBandwidthMeasurement(ctx, r.Client, job)); unavailable {
+				log.Info("Bandwidth measurement completed without final results, failing threshold validation",
+					"missingKeys", missing, "message", msg)
+				if err := r.setJobValidationStatus(ctx, job, metav1.ConditionTrue, reasonMeasurementUnavailable, msg); err != nil {
+					log.Error(err, "Failed to set ValidationFailed for unavailable measurement")
+				}
+				return false
+			}
+		}
 		if r.measurementTimedOut(job) {
 			log.Info("Measurement timeout exceeded, failing threshold validation",
 				"missingKeys", missing, "timeout", r.getMeasurementTimeout(job))

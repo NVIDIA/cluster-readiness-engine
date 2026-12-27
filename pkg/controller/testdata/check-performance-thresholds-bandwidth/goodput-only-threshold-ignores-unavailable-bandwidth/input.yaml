@@ -1,0 +1,8 @@
+# A Job whose only threshold is on goodput must not fail from an unrelated
+# BandwidthMeasurement that completed with NoDataCollected.
+thresholds:
+  goodputRatio: "value >= 0.9"
+bandwidthComplete: true
+bandwidthReason: NoDataCollected
+bandwidthMessage: "Job succeeded but no bandwidth data was parsed; check spec.logProfileRef"
+includeIncompleteGoodput: true

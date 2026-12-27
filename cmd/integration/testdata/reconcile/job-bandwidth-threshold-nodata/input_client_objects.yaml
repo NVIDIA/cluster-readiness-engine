@@ -1,0 +1,76 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+
+apiVersion: trainer.kubeflow.org/v1alpha1
+kind: TrainJob
+metadata:
+  name: test-bw-nodata-workload
+  namespace: default
+spec:
+  runtimeRef:
+    kind: TrainingRuntime
+    name: test-runtime
+  trainer:
+    image: test-image:latest
+    command:
+      - mpirun
+    numNodes: 1
+status:
+  conditions:
+    - type: Complete
+      status: "True"
+      reason: JobCompleted
+      message: "All workers completed"
+      lastTransitionTime: "2026-01-22T10:00:00Z"
+---
+apiVersion: nvcre.nvidia.com/v1alpha1
+kind: Job
+metadata:
+  name: test-bw-nodata
+  namespace: default
+spec:
+  workload:
+    trainJob:
+      runtimeRef:
+        kind: TrainingRuntime
+        name: test-runtime
+      trainer:
+        image: test-image:latest
+        command:
+          - mpirun
+        numNodes: 1
+  bandwidthMeasurement:
+    logProfileRef: nccl-bandwidth
+    testType: all_reduce
+  thresholds:
+    busBandwidthGBps: "value >= 400"
+  # Far longer than the test wait timeout so passing proves the Job failed at
+  # once instead of waiting for measurementTimeout (issue #450).
+  measurementTimeout: 60s
+status:
+  workloadRef:
+    apiVersion: trainer.kubeflow.org/v1alpha1
+    kind: TrainJob
+    name: test-bw-nodata-workload
+    namespace: default
+---
+# BandwidthMeasurement is already Complete with NoDataCollected.
+apiVersion: nvcre.nvidia.com/v1alpha1
+kind: BandwidthMeasurement
+metadata:
+  name: test-bw-nodata-bandwidth
+  namespace: default
+spec:
+  jobRef:
+    apiGroup: nvcre.nvidia.com
+    kind: Job
+    name: test-bw-nodata
+  logProfileRef: nccl-bandwidth
+  testType: all_reduce
+status:
+  conditions:
+    - type: Complete
+      status: "True"
+      reason: NoDataCollected
+      message: "Job succeeded but no bandwidth data was parsed; check spec.logProfileRef"
+      lastTransitionTime: "2026-01-22T10:00:01Z"

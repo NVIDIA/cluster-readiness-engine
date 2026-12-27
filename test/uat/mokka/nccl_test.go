@@ -86,7 +86,7 @@ func TestNCCLAllReduceThreshold(t *testing.T) {
 
 // TestNCCLAllReduceNoData proves a run that prints no result rows yields
 // NoDataCollected, and that missing data fails a threshold, which any measured
-// value would have passed, with MeasurementTimeout rather than passing it.
+// value would have passed, with MeasurementUnavailable rather than passing it.
 func TestNCCLAllReduceNoData(t *testing.T) {
 	requireProfile(t, "h100")
 	ctx := context.Background()
@@ -102,5 +102,5 @@ func TestNCCLAllReduceNoData(t *testing.T) {
 	require.True(t, meta.IsStatusConditionTrue(cert.Status.Conditions, nvcrev1alpha1.CertificationFailed),
 		"missing data must not pass a threshold; conditions: %s", describeConditions(cert.Status.Conditions))
 	job := onlyJob(ctx, t, ns)
-	requireCondition(t, job.Status.Conditions, nvcrev1alpha1.JobValidationFailed, "MeasurementTimeout")
+	requireCondition(t, job.Status.Conditions, nvcrev1alpha1.JobValidationFailed, "MeasurementUnavailable")
 }

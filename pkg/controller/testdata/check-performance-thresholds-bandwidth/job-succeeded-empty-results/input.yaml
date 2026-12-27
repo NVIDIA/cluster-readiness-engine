@@ -1,0 +1,6 @@
+# Defensive case: Complete=True with JobSucceeded but empty results is not
+# BandwidthFinal and fails immediately as MeasurementUnavailable.
+thresholds:
+  busBandwidthGBps: "value >= 400"
+bandwidthComplete: true
+bandwidthReason: JobSucceeded

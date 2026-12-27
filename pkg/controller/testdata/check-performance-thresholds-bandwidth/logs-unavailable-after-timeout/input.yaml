@@ -1,0 +1,9 @@
+# When LogsUnavailable arrives after measurementTimeout has already elapsed,
+# ValidationFailed still reports MeasurementUnavailable with the real cause
+# rather than a generic MeasurementTimeout.
+thresholds:
+  busBandwidthGBps: "value >= 400"
+succeededAgo: 10m
+bandwidthComplete: true
+bandwidthReason: LogsUnavailable
+bandwidthMessage: "Job succeeded but its log could not be read in full (pod gone); no bandwidth data was parsed"

@@ -60,3 +60,26 @@ func TestIsJobAwaitingThresholdEvaluation(t *testing.T) {
 		t.Fatal("expected not awaiting when ValidationFailed=True")
 	}
 }
+
+func TestBandwidthMeasurementUnavailableNilAndEmpty(t *testing.T) {
+	t.Parallel()
+
+	if msg, ok := bandwidthMeasurementUnavailable(nil); ok || msg != "" {
+		t.Fatalf("nil measurement: got (%q, %v), want (\"\", false)", msg, ok)
+	}
+
+	// Complete=True with empty reason and empty message still fails closed cleanly.
+	bm := &nvcrev1alpha1.BandwidthMeasurement{
+		Name: testJobName + "-bandwidth",
+		Status: nvcrev1alpha1.BandwidthMeasurementStatus{
+			Conditions: []metav1.Condition{{
+				Type:   nvcrev1alpha1.BandwidthMeasurementComplete,
+				Status: metav1.ConditionTrue,
+			}},
+		},
+	}
+	msg, ok := bandwidthMeasurementUnavailable(bm)
+	if !ok || msg != "BandwidthMeasurement "+testJobName+"-bandwidth completed without final results" {
+		t.Fatalf("empty reason/message: got (%q, %v), want clean message and true", msg, ok)
+	}
+}

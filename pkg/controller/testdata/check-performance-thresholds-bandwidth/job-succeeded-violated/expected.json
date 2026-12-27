@@ -1,0 +1,12 @@
+{
+  "requeue": false,
+  "validationFailed": {
+    "type": "ValidationFailed",
+    "status": "True",
+    "reason": "ThresholdViolated",
+    "message": "Threshold \"busBandwidthGBps\" violated: measured 350.0000, expression: value \u003e= 400"
+  },
+  "events": [
+    "Warning ThresholdViolated Threshold \"busBandwidthGBps\" violated: measured 350.0000, expression: value \u003e= 400"
+  ]
+}

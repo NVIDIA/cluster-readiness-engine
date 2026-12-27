@@ -51,7 +51,7 @@ Each `BandwidthResult` entry contains:
 | `LogsUnavailable` | Provisional, or none: the complete log could not be read (for example the launcher pod or its log was gone, no pod matched the `LogProfile`'s worker selection, or the `LogProfile` did not resolve), or the Job was deleted or replaced. The condition message gives the cause | No |
 | `JobFailed` | Final if the log could still be read, otherwise provisional | No; a failed Job is not evaluated |
 
-A threshold on `busBandwidthGBps` or `algBandwidthGBps` is evaluated only against final results. Any other outcome leaves the value unmeasured, and the Job fails validation once its `measurementTimeout` expires. In diagnose mode, the group is treated as failed.
+A threshold on `busBandwidthGBps` or `algBandwidthGBps` is evaluated only against final results. If the measurement completes without final results (`NoDataCollected` or `LogsUnavailable`), the Job fails validation immediately with reason `MeasurementUnavailable` and the measurement's reason and message. If the measurement never completes before `measurementTimeout` expires, the Job fails validation with `MeasurementTimeout`. In diagnose mode, the group is treated as failed.
 
 If the final read fails, for example because the launcher pod's log is briefly unreachable, `Measuring` is set to `False` with reason `FinalReadPending` and the read is retried for as long as the Job waits for measurement data: its `measurementTimeout` (5m by default), and never less than two minutes. After that the measurement completes as `LogsUnavailable`. A log that can never be read in full, for example one with a line longer than 1 MiB, completes as `LogsUnavailable` at once.
 

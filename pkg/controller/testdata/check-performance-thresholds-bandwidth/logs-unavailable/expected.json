@@ -1,0 +1,12 @@
+{
+  "requeue": false,
+  "validationFailed": {
+    "type": "ValidationFailed",
+    "status": "True",
+    "reason": "MeasurementUnavailable",
+    "message": "BandwidthMeasurement j-bandwidth completed without final results (LogsUnavailable): Job succeeded but its log could not be read in full (log line exceeds limit); results are provisional and are not used for threshold evaluation"
+  },
+  "events": [
+    "Warning MeasurementUnavailable BandwidthMeasurement j-bandwidth completed without final results (LogsUnavailable): Job succeeded but its log could not be read in full (log line exceeds limit); results are provisional and are not used for threshold evaluation"
+  ]
+}
