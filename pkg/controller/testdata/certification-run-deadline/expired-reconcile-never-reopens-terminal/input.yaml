@@ -1,0 +1,25 @@
+# Once a Certification is terminal with Failed / RunDeadlineExceeded,
+# recoverIfWorkflowStillRunning must NEVER move it back to InProgress even if
+# a child Workflow is observed non-terminal (issue #521).
+runTimeout: 30m
+elapsed: 35m
+categories: 1
+status:
+  conditions:
+    - type: Failed
+      status: "True"
+      reason: RunDeadlineExceeded
+      message: Certification run deadline (30m, at 2026-12-27T12:30:00Z) exceeded
+  categoryStatuses:
+    - domain: communication
+      variant: nccl-all-gather
+      status: Failed
+      workflowRef:
+        name: cert-communication-nccl-all-gather
+        namespace: default
+workflows:
+  - name: cert-communication-nccl-all-gather
+    conditionType: InProgress
+    conditionReason: JobRunning
+steps:
+  - {}

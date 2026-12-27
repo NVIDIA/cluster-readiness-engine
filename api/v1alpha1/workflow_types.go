@@ -254,6 +254,15 @@ type ExecutionSpec struct {
 	// +optional
 	TimeoutPerJob *metav1.Duration `json:"timeoutPerJob,omitempty"`
 
+	// deadline is an optional absolute timestamp by which the Workflow must
+	// finish. Set by an owning Certification when spec.runTimeout is configured,
+	// anchored on the Certification's metadata.creationTimestamp.
+	// Past the deadline, the Workflow starts no new groups, retries, or
+	// iterations, fails running Jobs through the timeout path with reason
+	// RunDeadlineExceeded, and ends Failed with reason RunDeadlineExceeded.
+	// +optional
+	Deadline *metav1.Time `json:"deadline,omitempty"`
+
 	// retryFailedGroups is the number of times to retry a failed group's job.
 	// Once the workload has failed, after any pod retries its Job's own
 	// backoffLimit allows, the orchestration re-creates the entire job up to

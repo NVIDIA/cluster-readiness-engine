@@ -1,0 +1,36 @@
+# Category 0's Workflow is still running when spec.runTimeout expires, and
+# category 1 is Pending. Pass 1 backfills Execution.Deadline onto the owned
+# Workflow and waits for it to terminate without creating category 1's Workflow.
+# Pass 2 observes WorkflowFailed / RunDeadlineExceeded, mirrors its node refs,
+# marks category 1 Failed, and ends the Certification Failed / RunDeadlineExceeded.
+runTimeout: 30m
+elapsed: 35m
+categories: 2
+status:
+  conditions:
+    - type: InProgress
+      status: "True"
+      reason: WorkflowRunning
+      message: Certification in progress
+  categoryStatuses:
+    - domain: communication
+      variant: nccl-all-gather
+      status: InProgress
+      workflowRef:
+        name: cert-communication-nccl-all-gather
+        namespace: default
+    - domain: communication
+      variant: nccl-all-reduce
+      status: Pending
+workflows:
+  - name: cert-communication-nccl-all-gather
+    conditionType: InProgress
+    conditionReason: JobRunning
+steps:
+  - {}
+  - updateWorkflow:
+      name: cert-communication-nccl-all-gather
+      conditionType: Failed
+      conditionReason: RunDeadlineExceeded
+      succeededNodesRef: wf0-succeeded
+      failedNodesRef: wf0-failed

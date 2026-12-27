@@ -1,0 +1,19 @@
+# Past the deadline with maxConcurrent=1 and retryFailedGroups=2:
+# Pass 1 fails group-0's running Job with ReasonRunDeadlineExceeded (attributing
+# node-a and deleting the workload) without retrying it; Pass 2 skips pending
+# group-1 (no Job created) and ends the Workflow Failed / RunDeadlineExceeded.
+deadlineOffset: -1m
+maxConcurrent: 1
+retryFailedGroups: 2
+iterations: 1
+totalGroups: 2
+groups:
+  - name: group-0
+    nodes: [node-a]
+    phase: Running
+    jobName: wf-group-0-iter-1
+  - name: group-1
+    nodes: [node-b]
+    phase: Pending
+jobWorkloadExists: true
+reconciles: 2

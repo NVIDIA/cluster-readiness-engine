@@ -1,0 +1,32 @@
+{
+  "requeueAfter": "50ms",
+  "conditions": [
+    {
+      "type": "InProgress",
+      "reason": "JobRunning",
+      "message": "Iteration 1/1: 1 groups running"
+    }
+  ],
+  "currentIteration": 1,
+  "completedIterations": 0,
+  "hasSucceededNodesRef": false,
+  "hasFailedNodesRef": false,
+  "groups": [
+    {
+      "name": "group-0",
+      "phase": "Running",
+      "retries": 0
+    }
+  ],
+  "jobs": [
+    {
+      "name": "wf-group-0-iter-1",
+      "failedReason": "RunDeadlineExceeded",
+      "failedMessage": "Job terminated: Certification run deadline exceeded",
+      "failedNodes": [
+        "node-a"
+      ],
+      "workloadExists": false
+    }
+  ]
+}

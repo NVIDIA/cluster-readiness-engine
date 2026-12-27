@@ -1,0 +1,13 @@
+# Past the deadline in diagnose mode after screening completes:
+# handleIterationComplete must NOT advance to bisection or confirmation rounds
+# and must end the Workflow Failed / RunDeadlineExceeded.
+deadlineOffset: -1m
+iterations: 1
+diagnose: true
+totalGroups: 1
+groups:
+  - name: intra-clique-0
+    nodes: [node-a, node-b]
+    phase: Failed
+    jobName: wf-intra-clique-0-iter-1
+reconciles: 1

@@ -95,6 +95,18 @@ const (
 	// is created, like ReasonCategoryNotFound.
 	ReasonInvalidResources = "InvalidResources"
 
+	// ReasonInvalidRunTimeout marks a Certification whose spec.runTimeout is
+	// unparseable or non-positive. Set before any Workflow is created, like
+	// ReasonInvalidResources.
+	ReasonInvalidRunTimeout = "InvalidRunTimeout"
+
+	// ReasonRunDeadlineExceeded marks a Certification, Workflow, or Job failed
+	// because the Certification's run-level deadline (spec.runTimeout anchored
+	// on metadata.creationTimestamp) was exceeded. Once exceeded, no new
+	// categories, Workflows, groups, retries, or iterations start, and running
+	// Jobs are terminated through the timeout path (issue #521).
+	ReasonRunDeadlineExceeded = "RunDeadlineExceeded"
+
 	// ReasonWorkflowNameCollision marks a Certification whose generated child
 	// Workflow name is already taken by a Workflow this Certification does not
 	// own. The foreign object is neither adopted nor recorded for cleanup.

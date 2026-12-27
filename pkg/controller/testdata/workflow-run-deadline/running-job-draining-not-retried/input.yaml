@@ -1,0 +1,16 @@
+# Past the deadline while group-0 still has a Running pod and retryFailedGroups=2:
+# failJobForDeadline marks the Job Failed / RunDeadlineExceeded, deletes the
+# workload, and holds group-0 Running behind the pod-drain barrier (ADR-053)
+# without retrying it.
+deadlineOffset: -1m
+retryFailedGroups: 2
+iterations: 1
+totalGroups: 1
+groups:
+  - name: group-0
+    nodes: [node-a]
+    phase: Running
+    jobName: wf-group-0-iter-1
+jobWorkloadExists: true
+runningPod: true
+reconciles: 1

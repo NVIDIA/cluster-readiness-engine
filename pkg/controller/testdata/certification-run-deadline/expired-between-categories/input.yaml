@@ -1,0 +1,31 @@
+# Category 0 already succeeded before the deadline; categories 1 and 2 are still
+# Pending when the deadline expires. Category 0 keeps its Succeeded status and
+# SucceededNodesRef, no Workflows are created for categories 1 or 2, both are
+# marked Failed, and the Certification ends Failed / RunDeadlineExceeded.
+runTimeout: 30m
+elapsed: 35m
+categories: 3
+status:
+  conditions:
+    - type: InProgress
+      status: "True"
+      reason: WorkflowRunning
+      message: Workflow for category communication/nccl-all-gather succeeded, advancing to next category
+  categoryStatuses:
+    - domain: communication
+      variant: nccl-all-gather
+      status: Succeeded
+      workflowRef:
+        name: cert-communication-nccl-all-gather
+        namespace: default
+      succeededNodesRef:
+        kind: ConfigMap
+        name: wf0-succeeded
+    - domain: communication
+      variant: nccl-all-reduce
+      status: Pending
+    - domain: communication
+      variant: nccl-alltoall
+      status: Pending
+steps:
+  - {}

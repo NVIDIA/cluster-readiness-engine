@@ -1,0 +1,32 @@
+{
+  "steps": [
+    {
+      "requeueAfter": "0s",
+      "conditions": [
+        {
+          "type": "Failed",
+          "reason": "RunDeadlineExceeded",
+          "message": "Certification run deadline (10m, at 2026-12-27T12:10:00Z) exceeded"
+        }
+      ],
+      "categories": [
+        {
+          "domain": "communication",
+          "variant": "nccl-all-gather",
+          "status": "Failed",
+          "workflowRef": "\u003cnil\u003e"
+        },
+        {
+          "domain": "communication",
+          "variant": "nccl-all-reduce",
+          "status": "Failed",
+          "workflowRef": "\u003cnil\u003e"
+        }
+      ],
+      "workflows": []
+    }
+  ],
+  "events": [
+    "Warning RunDeadlineExceeded Certification run deadline (10m, at 2026-12-27T12:10:00Z) exceeded"
+  ]
+}

@@ -1,0 +1,7 @@
+# Defensive check when CRD validation is bypassed: a non-positive runTimeout
+# fails fast with InvalidRunTimeout before creating any Workflow.
+runTimeout: 0s
+elapsed: 1m
+categories: 2
+steps:
+  - {}

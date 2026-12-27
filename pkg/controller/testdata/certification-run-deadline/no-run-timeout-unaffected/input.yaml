@@ -1,0 +1,8 @@
+# When spec.runTimeout is unset, a Certification behaves exactly as before:
+# no deadline is stamped on child Workflows and long elapsed time does not
+# trigger deadline enforcement.
+runTimeout: ""
+elapsed: 10h
+categories: 2
+steps:
+  - {}

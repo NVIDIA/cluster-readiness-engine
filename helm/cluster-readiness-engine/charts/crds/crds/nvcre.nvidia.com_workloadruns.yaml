@@ -2404,6 +2404,16 @@ spec:
                           description: execution overrides how jobs are scheduled
                             across groups.
                           properties:
+                            deadline:
+                              description: |-
+                                deadline is an optional absolute timestamp by which the Workflow must
+                                finish. Set by an owning Certification when spec.runTimeout is configured,
+                                anchored on the Certification's metadata.creationTimestamp.
+                                Past the deadline, the Workflow starts no new groups, retries, or
+                                iterations, fails running Jobs through the timeout path with reason
+                                RunDeadlineExceeded, and ends Failed with reason RunDeadlineExceeded.
+                              format: date-time
+                              type: string
                             maxConcurrent:
                               default: 0
                               description: |-

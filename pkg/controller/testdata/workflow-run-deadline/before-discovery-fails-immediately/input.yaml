@@ -1,0 +1,6 @@
+# Past the deadline before discovery/partitioning runs (totalGroups=0):
+# fails immediately with Failed / RunDeadlineExceeded without creating any Jobs.
+deadlineOffset: -1m
+iterations: 1
+totalGroups: 0
+reconciles: 1
