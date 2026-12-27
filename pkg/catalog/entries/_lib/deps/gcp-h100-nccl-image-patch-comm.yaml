@@ -10,8 +10,9 @@
 # nodes (pkg/catalog/tcpxo.go): pytorch:25.06-py3 (CUDA 12, the last CUDA 12
 # NGC PyTorch release) for v1.0.16 and earlier, the entries' CUDA 13 base
 # image for v1.0.17. Undetected, it renders the CUDA 12 image. This pins the
-# worker, the launcher, and the launcher's fix-ssh-permissions init so every
-# MPI process runs one image; the override sets trainer.image to match.
+# worker, the launcher, and the launcher's fix-ssh-permissions and
+# wait-for-workers inits so every MPI process runs one image; the override
+# sets trainer.image to match.
 # tcpxo-daemon keeps its own image. Single-node entries use
 # gcp-h100-nccl-image-patch-loopback.yaml, which has no launcher to pin.
 #
@@ -38,6 +39,8 @@
                     image: {{ .GCPH100NCCLImage }}
                   initContainers:
                   - name: fix-ssh-permissions
+                    image: {{ .GCPH100NCCLImage }}
+                  - name: wait-for-workers
                     image: {{ .GCPH100NCCLImage }}
         - name: node
           template:

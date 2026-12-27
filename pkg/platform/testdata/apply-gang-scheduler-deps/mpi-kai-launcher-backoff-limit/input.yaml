@@ -1,9 +1,9 @@
 # Under KAI the launcher's wait-for-workers step covers launcher-to-worker
-# reachability, so the catalog's one replacement launcher pod (backoffLimit: 1,
-# issue #498) would only add a second 20-minute wait while the gang holds its
-# GPUs. The first runtime is the catalog shape and comes back with
-# backoffLimit: 0. The second carries a backoffLimit an override set on
-# purpose (3), which is kept.
+# reachability. A leftover pre-#545 backoffLimit of 1 would only add a second
+# 20-minute wait while the gang holds its GPUs, so it is lowered to 0. The
+# first runtime carries that legacy value and comes back with backoffLimit: 0.
+# The second carries a backoffLimit an override set on purpose (3), which is
+# kept. The catalog itself now ships backoffLimit: 0 (issue #545).
 gangScheduler:
   schedulerName: kai-scheduler
 dependencies:

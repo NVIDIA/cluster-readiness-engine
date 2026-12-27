@@ -2,75 +2,111 @@
   "entries": [
     {
       "entry": "communication/nccl-all-gather@NVIDIA-A100-SXM4-80GB",
-      "scripts": []
+      "scripts": [
+        ".dependencies[].spec.template.spec.replicatedJobs[].template.spec.template.spec.initContainers[].args[]"
+      ]
     },
     {
       "entry": "communication/nccl-all-gather@NVIDIA-GB200-NVL72",
-      "scripts": []
+      "scripts": [
+        ".dependencies[].spec.template.spec.replicatedJobs[].template.spec.template.spec.initContainers[].args[]"
+      ]
     },
     {
       "entry": "communication/nccl-all-gather@NVIDIA-GB300",
-      "scripts": []
+      "scripts": [
+        ".dependencies[].spec.template.spec.replicatedJobs[].template.spec.template.spec.initContainers[].args[]"
+      ]
     },
     {
       "entry": "communication/nccl-all-gather@NVIDIA-H100-80GB-HBM3",
-      "scripts": []
+      "scripts": [
+        ".dependencies[].spec.template.spec.replicatedJobs[].template.spec.template.spec.initContainers[].args[]"
+      ]
     },
     {
       "entry": "communication/nccl-all-gather@NVIDIA-L40S",
-      "scripts": []
+      "scripts": [
+        ".dependencies[].spec.template.spec.replicatedJobs[].template.spec.template.spec.initContainers[].args[]"
+      ]
     },
     {
       "entry": "communication/nccl-all-gather@NVIDIA-RTX-PRO-6000-Blackwell-Server-Edition",
-      "scripts": []
+      "scripts": [
+        ".dependencies[].spec.template.spec.replicatedJobs[].template.spec.template.spec.initContainers[].args[]"
+      ]
     },
     {
       "entry": "communication/nccl-all-reduce@NVIDIA-A100-SXM4-80GB",
-      "scripts": []
+      "scripts": [
+        ".dependencies[].spec.template.spec.replicatedJobs[].template.spec.template.spec.initContainers[].args[]"
+      ]
     },
     {
       "entry": "communication/nccl-all-reduce@NVIDIA-GB200-NVL72",
-      "scripts": []
+      "scripts": [
+        ".dependencies[].spec.template.spec.replicatedJobs[].template.spec.template.spec.initContainers[].args[]"
+      ]
     },
     {
       "entry": "communication/nccl-all-reduce@NVIDIA-GB300",
-      "scripts": []
+      "scripts": [
+        ".dependencies[].spec.template.spec.replicatedJobs[].template.spec.template.spec.initContainers[].args[]"
+      ]
     },
     {
       "entry": "communication/nccl-all-reduce@NVIDIA-H100-80GB-HBM3",
-      "scripts": []
+      "scripts": [
+        ".dependencies[].spec.template.spec.replicatedJobs[].template.spec.template.spec.initContainers[].args[]"
+      ]
     },
     {
       "entry": "communication/nccl-all-reduce@NVIDIA-L40S",
-      "scripts": []
+      "scripts": [
+        ".dependencies[].spec.template.spec.replicatedJobs[].template.spec.template.spec.initContainers[].args[]"
+      ]
     },
     {
       "entry": "communication/nccl-all-reduce@NVIDIA-RTX-PRO-6000-Blackwell-Server-Edition",
-      "scripts": []
+      "scripts": [
+        ".dependencies[].spec.template.spec.replicatedJobs[].template.spec.template.spec.initContainers[].args[]"
+      ]
     },
     {
       "entry": "communication/nccl-alltoall@NVIDIA-A100-SXM4-80GB",
-      "scripts": []
+      "scripts": [
+        ".dependencies[].spec.template.spec.replicatedJobs[].template.spec.template.spec.initContainers[].args[]"
+      ]
     },
     {
       "entry": "communication/nccl-alltoall@NVIDIA-GB200-NVL72",
-      "scripts": []
+      "scripts": [
+        ".dependencies[].spec.template.spec.replicatedJobs[].template.spec.template.spec.initContainers[].args[]"
+      ]
     },
     {
       "entry": "communication/nccl-alltoall@NVIDIA-GB300",
-      "scripts": []
+      "scripts": [
+        ".dependencies[].spec.template.spec.replicatedJobs[].template.spec.template.spec.initContainers[].args[]"
+      ]
     },
     {
       "entry": "communication/nccl-alltoall@NVIDIA-H100-80GB-HBM3",
-      "scripts": []
+      "scripts": [
+        ".dependencies[].spec.template.spec.replicatedJobs[].template.spec.template.spec.initContainers[].args[]"
+      ]
     },
     {
       "entry": "communication/nccl-alltoall@NVIDIA-L40S",
-      "scripts": []
+      "scripts": [
+        ".dependencies[].spec.template.spec.replicatedJobs[].template.spec.template.spec.initContainers[].args[]"
+      ]
     },
     {
       "entry": "communication/nccl-alltoall@NVIDIA-RTX-PRO-6000-Blackwell-Server-Edition",
-      "scripts": []
+      "scripts": [
+        ".dependencies[].spec.template.spec.replicatedJobs[].template.spec.template.spec.initContainers[].args[]"
+      ]
     },
     {
       "entry": "communication/nccl-loopback-nvswitch@NVIDIA-A100-SXM4-80GB",

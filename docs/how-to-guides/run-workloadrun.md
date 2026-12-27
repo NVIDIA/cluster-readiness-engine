@@ -257,22 +257,25 @@ keeps a node without the device tree from starting the pod over an empty
 directory; such a pod stays in `ContainerCreating` with a `FailedMount` event
 until `spec.timeoutPerJob`.
 
-### Worker start-up under KAI
+### Worker start-up and launcher reachability
 
-Under a KAI gang scheduler the launcher cannot be gated on worker readiness,
-so its init container probes every worker's `sshd` itself, for up to 20
-minutes. Anything that delays a worker's start now delays that probe: a slow
-image pull, a volume that is slow to attach, a `hostPath` directory missing on
-a node, or an init container that stages data. Past the limit the init
-container exits with `not every worker answered sshd within 20 minutes` and
-points at the worker pods, whose events carry the actual cause. The launcher
-pod uses `restartPolicy: Never` and, under KAI, the launcher Job's
-`backoffLimit` is 0 (unless an override sets another), so the launcher Job
-fails there without a second 20-minute wait and `status.failureLog` carries
-the init container's message. Outside KAI the launcher is only created once
-every worker is Ready, and the Job waits until `spec.timeoutPerJob`; there the
-launcher Job's `backoffLimit` of 1 gives a failed launcher one replacement pod,
-and `status.failureLog` carries the first attempt's log.
+Every MPI launcher probes every worker's `sshd` from the launcher itself
+before `mpirun` dials it, for up to 20 minutes. That wait covers
+launcher-to-worker DNS and port-22 reachability, which the JobSet `dependsOn`
+gate cannot: that gate only proves each worker's own loopback sshd session.
+Anything that delays a worker's start delays the probe: a slow image pull, a
+volume that is slow to attach, a `hostPath` directory missing on a node, or an
+init container that stages data. Past the limit the wait exits with `not every
+worker answered sshd within 20 minutes` and points at the worker pods, whose
+events carry the actual cause. The launcher pod uses `restartPolicy: Never` and
+the launcher Job's `backoffLimit` is 0 (unless an override sets another), so a
+failed wait or `mpirun` fails the Job without a replacement pod and
+`status.failureLog` carries the message.
+
+Under a KAI gang scheduler the launcher also cannot be gated on worker
+readiness, so the in-pod wait is the only ordering barrier. Outside KAI the
+launcher is still only created once every worker is Ready; the wait then runs
+after that gate releases.
 
 ## With bandwidth measurement
 

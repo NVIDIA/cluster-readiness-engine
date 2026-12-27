@@ -226,27 +226,13 @@ func launcherInit(t *testing.T, raw []byte) (script string, mounts []string) {
 	return script, mounts
 }
 
-// TestBuildMPIRuntime_KAIGangScheduler_MovesTheBarrierIntoTheLauncher pins the
-// contract KAI forces: no gate and no startup policy (KAI requires every
-// sub-group of the PodGroup to have pods before it is schedulable, so any
-// ordering that leaves the launcher sub-group empty blocks the whole gang —
-// measured live on KAI v0.16.4 with both dependsOn and startupPolicy: InOrder),
-// and the launcher instead waits inside its init container until every worker
-// answers sshd, using Trainer's MPI hostfile for the worker list.
-func TestBuildMPIRuntime_KAIGangScheduler_MovesTheBarrierIntoTheLauncher(t *testing.T) {
-	cfg := baseRuntimeConfig()
-	cfg.GangSchedulerName = testSchedulerName
-
-	dep := BuildMPIRuntime(cfg)
-
-	if deps := launcherDependsOn(t, dep.Raw); len(deps) != 0 {
-		t.Errorf("launcher dependsOn = %v, want none under KAI", deps)
-	}
-	if got := jobSetStartupPolicyOrder(t, dep.Raw); got != "" {
-		t.Errorf("startupPolicyOrder = %q, want empty under KAI (InOrder leaves the launcher sub-group empty)", got)
-	}
-
-	script, mounts := launcherInit(t, dep.Raw)
+// requireLauncherWaitsForWorkers pins the issue #545 reachability wait on a
+// BuildMPIRuntime render: the fix-ssh-permissions init probes every worker
+// over ssh against Trainer's hostfile, skips its own endpoint, and mounts
+// that hostfile.
+func requireLauncherWaitsForWorkers(t *testing.T, raw []byte) {
+	t.Helper()
+	script, mounts := launcherInit(t, raw)
 	if !strings.Contains(script, "ssh -n -o BatchMode=yes") {
 		t.Errorf("launcher init does not probe the workers over ssh:\n%s", script)
 	}
@@ -273,6 +259,29 @@ func TestBuildMPIRuntime_KAIGangScheduler_MovesTheBarrierIntoTheLauncher(t *test
 	if !found {
 		t.Errorf("launcher init mounts = %v, want the Trainer hostfile volume", mounts)
 	}
+}
+
+// TestBuildMPIRuntime_KAIGangScheduler_MovesTheBarrierIntoTheLauncher pins the
+// contract KAI forces: no gate and no startup policy (KAI requires every
+// sub-group of the PodGroup to have pods before it is schedulable, so any
+// ordering that leaves the launcher sub-group empty blocks the whole gang —
+// measured live on KAI v0.16.4 with both dependsOn and startupPolicy: InOrder),
+// and the launcher instead waits inside its init container until every worker
+// answers sshd, using Trainer's MPI hostfile for the worker list.
+func TestBuildMPIRuntime_KAIGangScheduler_MovesTheBarrierIntoTheLauncher(t *testing.T) {
+	cfg := baseRuntimeConfig()
+	cfg.GangSchedulerName = testSchedulerName
+
+	dep := BuildMPIRuntime(cfg)
+
+	if deps := launcherDependsOn(t, dep.Raw); len(deps) != 0 {
+		t.Errorf("launcher dependsOn = %v, want none under KAI", deps)
+	}
+	if got := jobSetStartupPolicyOrder(t, dep.Raw); got != "" {
+		t.Errorf("startupPolicyOrder = %q, want empty under KAI (InOrder leaves the launcher sub-group empty)", got)
+	}
+
+	requireLauncherWaitsForWorkers(t, dep.Raw)
 	// The gang injection itself stays untouched.
 	if got := podSchedulerName(t, dep.Raw, 1); got != testSchedulerName {
 		t.Errorf("launcher schedulerName = %q, want %q", got, testSchedulerName)
@@ -281,7 +290,8 @@ func TestBuildMPIRuntime_KAIGangScheduler_MovesTheBarrierIntoTheLauncher(t *test
 
 // TestBuildMPIRuntime_NonKAIGangScheduler_KeepsDependsOn pins the gate for the
 // other gang schedulers: only KAI needs the rewrite, so a Run:ai-style name must
-// keep dependsOn and must not grow a startup policy.
+// keep dependsOn and must not grow a startup policy. The reachability wait still
+// runs (issue #545): dependsOn only proves each worker's loopback sshd session.
 func TestBuildMPIRuntime_NonKAIGangScheduler_KeepsDependsOn(t *testing.T) {
 	cfg := baseRuntimeConfig()
 	cfg.GangSchedulerName = "runai-scheduler"
@@ -295,10 +305,11 @@ func TestBuildMPIRuntime_NonKAIGangScheduler_KeepsDependsOn(t *testing.T) {
 	if got := jobSetStartupPolicyOrder(t, dep.Raw); got != "" {
 		t.Errorf("startupPolicyOrder = %q, want empty for a non-KAI scheduler", got)
 	}
+	requireLauncherWaitsForWorkers(t, dep.Raw)
 }
 
-// TestBuildMPIRuntime_NoGangScheduler_KeepsDependsOn is the no-op guard: without
-// a gang scheduler the render must stay byte-identical to the historical shape.
+// TestBuildMPIRuntime_NoGangScheduler_KeepsDependsOn pins the non-gang path:
+// dependsOn stays, and the reachability wait still runs (issue #545).
 func TestBuildMPIRuntime_NoGangScheduler_KeepsDependsOn(t *testing.T) {
 	dep := BuildMPIRuntime(baseRuntimeConfig())
 
@@ -308,28 +319,20 @@ func TestBuildMPIRuntime_NoGangScheduler_KeepsDependsOn(t *testing.T) {
 	if got := jobSetStartupPolicyOrder(t, dep.Raw); got != "" {
 		t.Errorf("startupPolicyOrder = %q, want empty without a gang scheduler", got)
 	}
+	requireLauncherWaitsForWorkers(t, dep.Raw)
 }
 
-// TestBuildMPIRuntime_LauncherFailsFast pins issue #498 on the WorkloadRun
-// path. The launcher used restartPolicy OnFailure with the default
+// TestBuildMPIRuntime_LauncherFailsFast pins issues #498 and #545 on the
+// WorkloadRun path. The launcher used restartPolicy OnFailure with the default
 // backoffLimit of 6, so a launcher that failed deterministically crash-looped
-// for minutes while every worker held its GPUs. It now uses Never and a
-// podFailurePolicy that replaces an evicted or preempted launcher without
-// counting it. Outside KAI it gets one replacement pod (backoffLimit 1,
-// covering a launcher that starts before it can reach a worker). Under KAI it
-// gets none (backoffLimit 0): launcherWaitScript already waits for every
-// worker's sshd, so a retry would only add a second 20-minute wait. The worker
-// keeps OnFailure: it only runs sshd, and the JobSet tears it down once the
-// launcher Job fails.
+// for minutes while every worker held its GPUs. It now uses Never,
+// backoffLimit 0, and a podFailurePolicy that replaces an evicted or preempted
+// launcher without counting it. launcherWaitScript already waits for every
+// worker's sshd, so a replacement pod would only re-run the wait and mpirun.
+// The worker keeps OnFailure: it only runs sshd, and the JobSet tears it down
+// once the launcher Job fails.
 func TestBuildMPIRuntime_LauncherFailsFast(t *testing.T) {
-	for _, tc := range []struct {
-		scheduler        string
-		wantBackoffLimit float64
-	}{
-		{scheduler: "", wantBackoffLimit: 1},
-		{scheduler: testSchedulerName, wantBackoffLimit: 0},
-	} {
-		scheduler := tc.scheduler
+	for _, scheduler := range []string{"", testSchedulerName} {
 		cfg := baseRuntimeConfig()
 		cfg.GangSchedulerName = scheduler
 
@@ -350,8 +353,8 @@ func TestBuildMPIRuntime_LauncherFailsFast(t *testing.T) {
 		if got := podSpec(1)["restartPolicy"]; got != "Never" {
 			t.Errorf("scheduler %q: launcher restartPolicy = %v, want Never", scheduler, got)
 		}
-		if got := jobSpec(1)["backoffLimit"]; got != tc.wantBackoffLimit {
-			t.Errorf("scheduler %q: launcher backoffLimit = %v, want %v", scheduler, got, tc.wantBackoffLimit)
+		if got := jobSpec(1)["backoffLimit"]; got != float64(0) {
+			t.Errorf("scheduler %q: launcher backoffLimit = %v, want 0", scheduler, got)
 		}
 		pfp, _ := json.Marshal(jobSpec(1)["podFailurePolicy"])
 		if want := `{"rules":[{"action":"Ignore","onPodConditions":[{"status":"True","type":"DisruptionTarget"}]}]}`; string(pfp) != want {

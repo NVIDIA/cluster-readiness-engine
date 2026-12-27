@@ -36,7 +36,8 @@
           "init": true,
           "volumeMounts": [
             "mpi-ssh-auth at /tmp/mpi-ssh-raw (ro)",
-            "ssh-keys at /root/.ssh"
+            "ssh-keys at /root/.ssh",
+            "mpi-hostfile at /etc/mpi (ro)"
           ]
         },
         {

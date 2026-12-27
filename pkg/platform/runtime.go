@@ -612,30 +612,29 @@ func BuildMPIRuntime(cfg RuntimeConfig) nvcrev1alpha1.DependencySpec {
 		workerContainer["resources"] = defaultWorkerResources(cfg.GpusPerNode, gpuRes)
 	}
 
-	// Launcher init container: fix SSH permissions, and — under KAI, where the
-	// JobSet cannot order the launcher behind the workers (see
-	// isKAIGangScheduler) — wait until every worker answers sshd before mpirun
-	// dials it. The worker list is Trainer's MPI hostfile, mounted into the
-	// launcher pod by the Trainer MPI plugin; its entries are
+	// Launcher init container: fix SSH permissions, then wait until every
+	// worker answers sshd before mpirun dials it (issue #545). The JobSet
+	// dependsOn gate only proves each worker's own loopback session; this
+	// probe covers launcher-to-worker DNS and port-22 reachability. Under KAI
+	// the gate is omitted entirely (see isKAIGangScheduler), so the wait is
+	// the only barrier. The worker list is Trainer's MPI hostfile, mounted
+	// into the launcher pod by the Trainer MPI plugin; its entries are
 	// "<endpoint> slots=<n>".
 	launcherInitScript := "set -x && " +
 		"cp /tmp/mpi-ssh-raw/* /root/.ssh/ && " +
 		"chmod 600 /root/.ssh/id_rsa && " +
-		"chmod 644 /root/.ssh/id_rsa.pub /root/.ssh/authorized_keys"
-	launcherInitMounts := []map[string]any{
-		{keyName: mpiSSHAuthName, keyMountPath: mpiSSHMountPath, keyReadOnly: true},
-		{keyName: volumeNameSSHKeys, keyMountPath: mpiSSHKeyDir},
-	}
-	if isKAIGangScheduler(cfg) {
-		launcherInitScript += launcherWaitScript()
-		launcherInitMounts = append(launcherInitMounts, launcherWaitMount())
-	}
+		"chmod 644 /root/.ssh/id_rsa.pub /root/.ssh/authorized_keys" +
+		launcherWaitScript()
 	launcherInitContainer := map[string]any{
-		keyName:         "fix-ssh-permissions",
-		keyImage:        cfg.Image,
-		keyCommand:      []string{"sh", "-c"},
-		keyArgs:         []string{launcherInitScript},
-		keyVolumeMounts: launcherInitMounts,
+		keyName:    "fix-ssh-permissions",
+		keyImage:   cfg.Image,
+		keyCommand: []string{"sh", "-c"},
+		keyArgs:    []string{launcherInitScript},
+		keyVolumeMounts: []map[string]any{
+			{keyName: mpiSSHAuthName, keyMountPath: mpiSSHMountPath, keyReadOnly: true},
+			{keyName: volumeNameSSHKeys, keyMountPath: mpiSSHKeyDir},
+			launcherWaitMount(),
+		},
 	}
 
 	// Launcher container. Its mounts and the launcher pod's volumes are the
@@ -720,12 +719,14 @@ func BuildMPIRuntime(cfg RuntimeConfig) nvcrev1alpha1.DependencySpec {
 		}
 	}
 
-	// The launcher fails fast (issue #498). Once the workers are up, a launcher
-	// that exits non-zero fails the same way on every retry, so an in-place
-	// OnFailure restart only crash-loops while every worker holds its GPUs.
-	// Never keeps the failed pod and its log for status.failureLog, and
+	// The launcher fails fast (issues #498, #545). Once the workers are up, a
+	// launcher that exits non-zero fails the same way on every retry, so an
+	// in-place OnFailure restart only crash-loops while every worker holds its
+	// GPUs. Never keeps the failed pod and its log for status.failureLog, and
 	// NVCRE's own retryFailedGroups re-creates the whole Job when a retry is
-	// wanted. See launcherJobBackoffLimitFor for the replacement pod outside KAI.
+	// wanted. backoffLimit is 0 because launcherWaitScript already covers
+	// launcher-to-worker reachability; a replacement pod would only re-run the
+	// wait and mpirun.
 	launcherPodSpec := map[string]any{
 		"initContainers": []any{launcherInitContainer},
 		keyContainers:    []any{launcherContainer},
@@ -749,12 +750,13 @@ func BuildMPIRuntime(cfg RuntimeConfig) nvcrev1alpha1.DependencySpec {
 		}
 	}
 
-	// The launcher waits for the workers before mpirun dials them. Outside KAI
-	// that wait is the JobSet's dependsOn gate. Under KAI both the gate and any
-	// startup policy are omitted, because KAI refuses to schedule a JobSet whose
-	// PodGroup has an empty sub-group and the ordered launcher sub-group is empty
-	// until the workers are ready; the wait moves into the launcher init
-	// container instead (see schedulerNameKAI and launcherWaitScript).
+	// The launcher waits for the workers before mpirun dials them
+	// (launcherWaitScript above). Outside KAI the JobSet's dependsOn gate also
+	// holds creation until every worker is Ready (loopback sshd only). Under
+	// KAI both the gate and any startup policy are omitted, because KAI refuses
+	// to schedule a JobSet whose PodGroup has an empty sub-group and the ordered
+	// launcher sub-group is empty until the workers are ready; the in-pod wait
+	// is then the only barrier (see schedulerNameKAI).
 	launcherReplicatedJob := map[string]any{
 		keyName: launcherJobName,
 		keyTemplate: map[string]any{
@@ -762,7 +764,7 @@ func BuildMPIRuntime(cfg RuntimeConfig) nvcrev1alpha1.DependencySpec {
 				keyLabels: launcherJobLabels,
 			},
 			keySpec: map[string]any{
-				"backoffLimit":     launcherJobBackoffLimitFor(cfg),
+				"backoffLimit":     launcherJobBackoffLimit,
 				"podFailurePolicy": launcherPodFailurePolicy(),
 				keyTemplate:        launcherPodTemplate,
 			},
@@ -773,8 +775,8 @@ func BuildMPIRuntime(cfg RuntimeConfig) nvcrev1alpha1.DependencySpec {
 	// gated launcher (whose sub-group is empty until the workers are ready) can
 	// never be admitted — measured live on KAI v0.16.4 with both dependsOn and
 	// startupPolicy: InOrder. Without a gate both replicated jobs are created
-	// together, both sub-groups are populated, and the wait-moved-into-the-launcher
-	// barrier above keeps mpirun from dialing a worker before its sshd answers.
+	// together, both sub-groups are populated, and launcherWaitScript keeps
+	// mpirun from dialing a worker before its sshd answers.
 	if !isKAIGangScheduler(cfg) {
 		launcherReplicatedJob["dependsOn"] = []any{
 			map[string]any{
@@ -856,30 +858,19 @@ func BuildExecRuntime(cfg RuntimeConfig) nvcrev1alpha1.DependencySpec {
 	return BuildTorchRuntime(cfg)
 }
 
-// launcherJobBackoffLimit is the launcher Job's backoffLimit outside KAI: one
-// replacement pod. There the dependsOn gate proves each worker's own loopback
-// sshd session, not that the launcher can reach it (DNS for the worker's
-// hostname, network policy on port 22), so one retry covers a launcher that
-// started a moment too early. With restartPolicy Never the Job controller
-// re-creates the failed pod after its pod-failure backoff (about 10s), without
-// the kubelet's crash-loop backoff. A deterministic failure is reported after
-// the second attempt.
-const launcherJobBackoffLimit = 1
+// launcherJobBackoffLimit is the launcher Job's backoffLimit on every MPI
+// path: no replacement pod (issue #545). launcherWaitScript already waits for
+// every worker's sshd from the launcher itself before mpirun starts, so the
+// early-start race a retry used to cover outside KAI cannot happen, and a
+// retry would only re-run the wait and mpirun while every worker holds its
+// GPUs.
+const launcherJobBackoffLimit = 0
 
-// launcherJobBackoffLimitKAI is the launcher Job's backoffLimit under KAI: no
-// replacement pod. launcherWaitScript already waits for every worker's sshd
-// from the launcher itself before mpirun starts, so the early-start race the
-// outside-KAI retry covers cannot happen, and a retry would only add a second
-// 20-minute wait while the whole gang holds its GPUs.
-const launcherJobBackoffLimitKAI = 0
-
-// launcherJobBackoffLimitFor returns the launcher Job's backoffLimit for cfg.
-func launcherJobBackoffLimitFor(cfg RuntimeConfig) int {
-	if isKAIGangScheduler(cfg) {
-		return launcherJobBackoffLimitKAI
-	}
-	return launcherJobBackoffLimit
-}
+// legacyLauncherJobBackoffLimit is the pre-#545 catalog value (one replacement
+// pod). ApplyGangSchedulerToDependencies still lowers it to
+// launcherJobBackoffLimit under KAI so a custom runtime that still carries the
+// old value fails fast.
+const legacyLauncherJobBackoffLimit = 1
 
 // launcherPodFailurePolicy keeps an evicted or preempted launcher from failing
 // the run: a pod failure carrying the DisruptionTarget condition is replaced

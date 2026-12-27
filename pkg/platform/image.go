@@ -15,12 +15,12 @@ import (
 // replicatedJob's pod template is the given image. Init containers whose image
 // exactly equals the primary's pre-override image follow it: the catalog
 // derives those inits from the workload ref (the MPI launcher's
-// fix-ssh-permissions, the training entries' megatron-clone), so they must
-// run whatever image the workload runs, including any source the operator
-// provisioned inside it. Init containers with a distinct image are
-// infrastructure and stay pinned by construction (the GCP tcpxo-daemon init
-// container keeps GCP's RxDM image). Non-init containers beyond index 0 are
-// never touched, whatever their image.
+// fix-ssh-permissions and wait-for-workers, the training entries'
+// megatron-clone), so they must run whatever image the workload runs,
+// including any source the operator provisioned inside it. Init containers
+// with a distinct image are infrastructure and stay pinned by construction
+// (the GCP tcpxo-daemon init container keeps GCP's RxDM image). Non-init
+// containers beyond index 0 are never touched, whatever their image.
 //
 // It is a strict no-op when image is empty, so a Certification that never set
 // options.image renders byte-identically to before, matching
