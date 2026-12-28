@@ -258,9 +258,14 @@ func TestResolveEmitsEveryTarget(t *testing.T) {
 	want := []string{
 		"manager-release-amd64", "manager-release-arm64",
 		"manager-main-amd64", "manager-main-arm64",
-		// The harness image has a main target and no release target: every
-		// release published before it existed has no harness image and never
-		// will. See the scan_set comment in the workflow.
+		// The harness image is scanned at the release too, not only on main.
+		// The catalog derives its tag from the running binary's release
+		// version, so the release image is the one operators pull, and the
+		// release target is unconditional for the same reason the controller's
+		// is: release.yml builds the harness image on every tag and
+		// image-attested fails the release when it does not. See the scan_set
+		// comment in the workflow.
+		"gemm-release-amd64", "gemm-release-arm64",
 		"gemm-main-amd64", "gemm-main-arm64",
 	}
 	for _, w := range want {

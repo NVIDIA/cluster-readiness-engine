@@ -499,6 +499,22 @@ const sshdInstallCommand = `if ! test -x /usr/sbin/sshd; then
   done
 fi`
 
+// withPRTELauncherEnv appends the Open MPI 5 (PRRTE) names for the hostfile
+// Kubeflow Trainer passes as OMPI_MCA_orte_default_hostfile and for the
+// launcher's plm_rsh_args. Open MPI 4 ignores them; a user entry wins.
+func withPRTELauncherEnv(env []corev1.EnvVar) []corev1.EnvVar {
+	out := slices.Clone(env)
+	for _, e := range []corev1.EnvVar{
+		{Name: "PRTE_MCA_prte_default_hostfile", Value: mpiHostfilePath},
+		{Name: "PRTE_MCA_plm_ssh_args", Value: "-o StrictHostKeyChecking=no -o ConnectionAttempts=10"},
+	} {
+		if !slices.ContainsFunc(env, func(u corev1.EnvVar) bool { return u.Name == e.Name }) {
+			out = append(out, e)
+		}
+	}
+	return out
+}
+
 // BuildMPIRuntime creates TrainingRuntime dependencies for MPI-based workloads.
 // Generates:
 // - A runtime with MPI mlPolicy and launcher+node replicatedJobs
@@ -643,7 +659,7 @@ func BuildMPIRuntime(cfg RuntimeConfig) nvcrev1alpha1.DependencySpec {
 	launcherContainer := map[string]any{
 		keyName:  nodeJobName,
 		keyImage: cfg.Image,
-		keyEnv:   cfg.Env,
+		keyEnv:   withPRTELauncherEnv(cfg.Env),
 		"resources": map[string]any{
 			"limits": map[string]any{
 				"cpu":    "2",

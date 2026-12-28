@@ -62,7 +62,9 @@
     "NCCL_MNNVL_ENABLE=0",
     "NCCL_SOCKET_IFNAME=eth0",
     "NCCL_SHM_DISABLE=0",
-    "CRE_TEST_MARKER="
+    "CRE_TEST_MARKER=",
+    "PRTE_MCA_prte_default_hostfile=/etc/mpi/hostfile",
+    "PRTE_MCA_plm_ssh_args=-o StrictHostKeyChecking=no -o ConnectionAttempts=10"
   ],
   "workerVolumeMounts": [
     "mpi-ssh-auth at /tmp/mpi-ssh-raw",

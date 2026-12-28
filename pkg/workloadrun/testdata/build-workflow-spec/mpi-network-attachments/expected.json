@@ -58,7 +58,9 @@
     "NCCL_P2P_NET_CHUNKSIZE=2097152",
     "NCCL_SHM_DISABLE=1",
     "NCCL_MNNVL_ENABLE=0",
-    "NCCL_SOCKET_IFNAME=eth0"
+    "NCCL_SOCKET_IFNAME=eth0",
+    "PRTE_MCA_prte_default_hostfile=/etc/mpi/hostfile",
+    "PRTE_MCA_plm_ssh_args=-o StrictHostKeyChecking=no -o ConnectionAttempts=10"
   ],
   "workerVolumeMounts": [
     "mpi-ssh-auth at /tmp/mpi-ssh-raw",

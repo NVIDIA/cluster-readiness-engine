@@ -16,7 +16,8 @@
 # What .openvex.json requires of a statement, and what enforces it, is in
 # .claude/skills/managing-openvex/SKILL.md and TestOpenVEXStatementsAreTriageable.
 # The short version: name the CVE or GHSA exactly as grype emits it (usually the
-# GHSA, not the CVE), target `pkg:oci/manager`, pick a justification from the
+# GHSA, not the CVE), target the basename of the image that carries it
+# (`pkg:oci/manager` or `pkg:oci/cutlass-gemm`), pick a justification from the
 # OpenVEX v0.2.0 enum, write a substantive impact statement, and re-affirm it
 # within 180 days or the build goes red.
 #

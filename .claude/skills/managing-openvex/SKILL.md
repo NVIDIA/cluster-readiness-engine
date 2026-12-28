@@ -6,7 +6,9 @@ description: Use when adding, updating, or removing CVE/GHSA suppressions in `.o
 # Managing `.openvex.json`
 
 `.openvex.json` carries per-CVE reachability evidence used to suppress findings in
-the `ghcr.io/nvidia/cluster-readiness-engine/manager` image.
+the two images the scan covers: the controller image
+`ghcr.io/nvidia/cluster-readiness-engine/manager`, and the GEMM harness image
+`ghcr.io/nvidia/cluster-readiness-engine/cutlass-gemm` (ADR-091).
 
 ## How it is wired
 
@@ -31,13 +33,16 @@ holds the ordering edge, which produces no output reference and so is invisible 
 the workflow-graph checks. And because a YAML assertion can only prove *this*
 repository's side of the contract — an unrecognised `with:` key is a GitHub
 annotation, never a failure, and dependabot moves the action pin weekly — the
-`report` job additionally requires every declared `(advisory, package)` pair — one
-per statement per subcomponent — to appear as an applied `vex`-namespace ignore
-rule on at least one target. Pairs rather than advisory IDs, because two
-statements can scope the same advisory to different packages and an ID-level
-comparison would let either one satisfy both. That fails closed if the input stops
-being forwarded, if the product or subcomponent PURL is wrong, or if a statement
-has rotted.
+`report` job additionally requires every declared `(product, advisory, package)`
+triple — one per statement per product per subcomponent — to appear as an applied
+`vex`-namespace ignore rule on a scanned target of that product. Triples rather
+than advisory IDs or `(advisory, package)` pairs, because two statements can
+scope the same advisory to different packages, and two more can scope the same
+advisory and package to different images; dropping either element lets one
+applied rule satisfy every statement sharing the rest, which
+`TestVexReconciliationKeysOnProduct` pins by executing the step against both
+cases. The reconciliation fails closed if the input stops being forwarded, if the
+product or subcomponent PURL is wrong, or if a statement has rotted.
 
 The `validate-suppressions` job runs the policy tests **before** the scan fans
 out, so a statement that has gone stale fails the run rather than being applied
@@ -93,23 +98,37 @@ package silences the advisory in all of them.
 Violating any of these causes a **silent** no-op: no warning, no failure, no log
 line. The only signal is that the finding keeps appearing.
 
-### 1. `products[].purl` must be `pkg:oci/manager`
+### 1. `products[].purl` must be the basename of the image carrying the finding
 
 Grype derives the OCI product PURL from the registry repository **basename**, not
-from the full path and not from `org.opencontainers.image.title`.
+from the full path and not from `org.opencontainers.image.title`. Two images are
+scanned, so two products are accepted: `pkg:oci/manager` for the controller image
+and `pkg:oci/cutlass-gemm` for the GEMM harness image. A statement names the one
+whose image carries the finding.
 
-Verified against the real image and today's real finding, with grype v0.118.0 —
-the exact version this repo's pinned scan-action installs:
+Verified against the real controller image and that scan's first real finding,
+with grype v0.118.0, the version the pinned scan-action installed at the time.
+The harness rows follow from the same basename rule, not from a second probe:
 
 | Product PURL | Result |
 |---|---|
-| `pkg:oci/manager` | suppression applies |
+| `pkg:oci/manager` | applies, controller image |
+| `pkg:oci/cutlass-gemm` | applies, harness image |
 | `pkg:oci/cluster-readiness-engine/manager` | no match |
 | `pkg:oci/nvidia/cluster-readiness-engine/manager` | no match |
+| `pkg:oci/cluster-readiness-engine/cutlass-gemm` | no match |
 
-One product entry is enough — the scan only ever reads registry digests, so there
-is no second local-build PURL to cover. But the entry must also name the affected
-package under `subcomponents`:
+`imageProductPURLs` in `test/releasepolicy/openvex_test.go` is that set, and
+`TestOpenVEXProductMatchesTheScannedImage` checks it against the workflow's own
+`IMAGE` and `GEMM_IMAGE` in both directions: an image the scan targets with no
+PURL here fails, and so does a PURL no scanned image derives. Either one is
+accepted by the statement guard while matching nothing.
+
+One product entry per image is enough: the scan only ever reads registry digests,
+so there is no second local-build PURL to cover. An advisory present in both
+images needs an entry for each, because the two are separate products and a
+statement naming one says nothing about the other. Every entry must also name the
+affected package under `subcomponents`:
 
 ```json
 "products": [
@@ -223,40 +242,75 @@ finding move from `.matches[]` to `.ignoredMatches[]`.
 Unlike a repo that builds images to scan, this workflow scans **already published
 digests**, so there is no build step — scan the exact bytes CI scans.
 
-All **four** scanned targets must be checked, not just the release. The enforced
+Every scanned target must be checked, not just the release: **eight** of them, or
+six in a week when the harness has had no `main-<sha>` rebuild. The enforced
 PURL carries no version or digest, so a statement written against the release
 applies to `main-<sha>` as well — and `main` is where the code has moved, so that
-is precisely where reachability may differ.
+is precisely where reachability may differ. It does not carry across images,
+though: the two are separate products, so an advisory present in both needs a
+product entry and a reproduction for each.
 
 ```bash
-# 1. Resolve the same digests the workflow resolves -- both targets.
+# 1. Resolve the same digests the workflow resolves -- every image and tag.
 IMAGE=ghcr.io/nvidia/cluster-readiness-engine/manager
+GEMM_IMAGE=ghcr.io/nvidia/cluster-readiness-engine/cutlass-gemm
 TAG=$(gh release list --repo NVIDIA/cluster-readiness-engine \
         --exclude-drafts --exclude-pre-releases --limit 1 --json tagName --jq '.[0].tagName')
 
 # The newest published main image, found the way the resolve job finds it:
 # walk back until a main-<sha> tag exists, because the tip often has no image yet.
-for sha in $(gh api "repos/NVIDIA/cluster-readiness-engine/commits?sha=main&per_page=15" --jq '.[].sha[0:7]'); do
-  crane digest "${IMAGE}:main-${sha}" >/dev/null 2>&1 && MAIN_TAG="main-${sha}" && break
-done
+# Resolved per image, with a wider window for the harness: the controller is built
+# on every push to main, the harness only when its own sources change, so the
+# newest sha carrying a controller image usually carries no harness image at all.
+#
+# A registry error is not an absent image, and the difference decides something
+# here: the stale audit below treats a statement with no surviving evidence as a
+# deletion candidate, so a transient 5xx that reads as "never published" can
+# argue a live suppression out of the document. Separated the way the workflow's
+# crane_missing() separates it, and loud on anything that is not a genuine
+# not-found.
+newest_main_tag() {
+  local sha err
+  for sha in $(gh api "repos/NVIDIA/cluster-readiness-engine/commits?sha=main&per_page=$2" --jq '.[].sha[0:7]'); do
+    if err="$(crane digest "$1:main-${sha}" 2>&1 >/dev/null)"; then
+      printf 'main-%s' "${sha}"; return 0
+    fi
+    grep -qiE 'MANIFEST_UNKNOWN|NAME_UNKNOWN|not found|404' <<<"${err}" && continue
+    echo "registry error resolving $1:main-${sha}: ${err}" >&2
+    return 2
+  done
+}
+MAIN_TAG=$(newest_main_tag "${IMAGE}" 15) || { echo "stop: resolve the registry error above before auditing"; return 2>/dev/null || exit 2; }
+GEMM_MAIN_TAG=$(newest_main_tag "${GEMM_IMAGE}" 100) || { echo "stop: resolve the registry error above before auditing"; return 2>/dev/null || exit 2; }
 
 # 2. Use the grype the workflow uses. The version lives in GrypeVersion.js at the
 #    scan-action SHA pinned in vuln-scan-images.yml -- re-read it, do not trust
 #    this line after the pin moves.
-#    At pin 27805bf3b4e84b4a5c980df22ed233c00390a439 that is v0.118.0.
+#    At pin 11983a512817154c80a9db660c1a184be7513ed6 that is v0.122.1.
 
 # 3. Run from the repo root so .grype.yaml is auto-detected, as it is in CI.
-for tag in "${TAG}" "${MAIN_TAG}"; do
-  index=$(crane digest "${IMAGE}:${tag}")
+#    Image and tag travel together, and the output file is named for both: the
+#    two images share the release tag, so a file named for the tag alone would
+#    have the harness scan overwrite the controller scan it is meant to sit
+#    beside -- and the stale audit below reads whatever /tmp/scan-*.json holds.
+TARGETS=("${IMAGE}:${TAG}" "${IMAGE}:${MAIN_TAG}" "${GEMM_IMAGE}:${TAG}")
+# Only when one exists, as in the workflow. The harness can go many commits
+# without a rebuild, which is a quiet period rather than a fault.
+[[ -n "${GEMM_MAIN_TAG}" ]] && TARGETS+=("${GEMM_IMAGE}:${GEMM_MAIN_TAG}")
+
+for target in "${TARGETS[@]}"; do
+  repo="${target%:*}"; tag="${target##*:}"
+  label="$(basename "${repo}")-${tag}"
+  index=$(crane digest "${target}")
   for arch in amd64 arm64; do
-    digest=$(crane digest --platform "linux/${arch}" "${IMAGE}@${index}")
-    echo "### ${tag} ${arch}"
-    grype "${IMAGE}@${digest}" --only-fixed --vex .openvex.json -o json \
-      --file "/tmp/scan-${tag}-${arch}.json"
+    digest=$(crane digest --platform "linux/${arch}" "${repo}@${index}")
+    echo "### ${label} ${arch}"
+    grype "${repo}@${digest}" --only-fixed --vex .openvex.json -o json \
+      --file "/tmp/scan-${label}-${arch}.json"
 
     # 4. Must be empty for the ID you targeted.
     jq '[.matches[] | select(.vulnerability.severity == "High" or .vulnerability.severity == "Critical")
-         | {id: .vulnerability.id, pkg: .artifact.name}]' "/tmp/scan-${tag}-${arch}.json"
+         | {id: .vulnerability.id, pkg: .artifact.name}]' "/tmp/scan-${label}-${arch}.json"
 
     # 5. Confirm it landed via the vex namespace, not some other rule -- and on
     #    the package the statement scoped itself to. `pkg` is what makes this
@@ -264,19 +318,23 @@ for tag in "${TAG}" "${MAIN_TAG}"; do
     #    advisory alone, which any statement for that advisory would satisfy.
     jq '[.ignoredMatches[]? | select((.appliedIgnoreRules//[]) | any(.namespace=="vex"))
          | {id: .vulnerability.id, pkg: .artifact.purl, rules: .appliedIgnoreRules}]' \
-      "/tmp/scan-${tag}-${arch}.json"
+      "/tmp/scan-${label}-${arch}.json"
   done
 done
 ```
 
 A statement is correct **only** when step 4 returns `[]` for its advisory and step
 5 lists the `(advisory, package)` pair it declared — the advisory ID together with
-the subcomponent PURL — with `namespace = "vex"`, on every target it applies to.
+the subcomponent PURL — with `namespace = "vex"`, on every target of its own
+product.
 
-The pair, not the advisory alone. This is the same identity the `report` job
-enforces, and for the same reason: two statements can scope one advisory to
-different packages, so confirming by ID would let either one satisfy both. A
-statement that applies on one target is not evidence about the others.
+The pair, not the advisory alone, and read only off that product's targets. This
+is the same identity the `report` job enforces, and for the same reasons: two
+statements can scope one advisory to different packages, and two more can scope
+one advisory and package to different images, so confirming by anything less
+would let either one satisfy both. A statement that applies on one target is not
+evidence about the others, and a statement that applies on the other image is not
+evidence about this one.
 
 Caveat: a local grype DB fresher than the last CI run can surface advisories CI has
 not seen. Treat those as incoming findings, not discrepancies.
@@ -300,10 +358,11 @@ For each ID:
    polish: a statement carrying no `timestamp` fails `checkOpenVEX` outright, and
    the stale audit's "refresh `timestamp`" step refreshes the *document*
    timestamp, not the statement's.
-4. **Reproduce locally** against every target the scan applies it to — the stable
-   release and the newest `main-<sha>`, each on both platforms. The enforced PURL
-   carries no version or digest, so a statement written against the release also
-   applies to `main`, where reachability may differ because the code moved.
+4. **Reproduce locally** against every target the scan applies it to: for each
+   image the statement names, the stable release and the newest `main-<sha>`,
+   each on both platforms. The enforced PURL carries no version or digest, so a
+   statement written against the release also applies to `main`, where
+   reachability may differ because the code moved.
 5. **Run the stale audit** below. Every edit includes it.
 6. **Dispatch and confirm CI agrees:**
    ```bash
@@ -340,22 +399,53 @@ find /tmp/vex -name '*.raw' -exec sh -c 'cp "$1" "/tmp/scan-$(basename "${1%.raw
 ls /tmp/scan-*.json   # expect one per scanned target
 ```
 
-Compare `(advisory, package)` pairs, not advisory IDs alone — the same identity the
-`report` job uses. Comparing IDs would report a statement as applied whenever
-*any* statement for that advisory applied, so a statement scoped to a package the
-advisory never matched reads as healthy. That is the failure this audit exists to
+Compare `(product, advisory, package)` triples, not advisory IDs and not
+`(advisory, package)` pairs — the same identity the `report` job uses. Each
+dropped element lets one applied rule answer for every statement that shares the
+rest of it. Without the package, a statement scoped to a package the advisory
+never matched reads as healthy. Without the product, a statement scoped to the
+controller image reads as healthy when the only thing supplying its pair is a
+separate statement applying on the harness image, which is the failure mode that
+arrived with the second scanned image. Both are the failure this audit exists to
 find.
 
-```bash
-# Applied: (advisory, package) pairs actually suppressed via the vex namespace.
-# grype reports the package as .artifact.purl, which is what a subcomponent names.
-jq -r '[.ignoredMatches[]? | select((.appliedIgnoreRules//[]) | any(.namespace=="vex"))
-        | .vulnerability.id + " " + (.artifact.purl // .artifact.name)] | unique[]' \
-  /tmp/scan-*.json | sort -u > /tmp/applied.txt
+The product is not on a grype match. It comes from the image the report was
+scanned from, which here is recoverable from the scan filename — and the two
+ways of producing these files name them differently, so the helper handles both.
+A CI artifact is named for its target (`scan-gemm-release-amd64.json`), while a
+local run above is named for the image basename and tag
+(`scan-cutlass-gemm-v0.16.0-amd64.json`).
 
-# Declared: one pair per statement per subcomponent.
-jq -r '[.statements[] | .vulnerability.name as $v | .products[]? | .subcomponents[]?
-        | $v + " " + (.identifiers.purl // .["@id"])] | unique[]' .openvex.json \
+```bash
+# The product PURL a scan file's findings were keyed on, derived the way grype
+# derives it: from the registry repository basename. Unknown prefixes are fatal
+# rather than defaulted, because a file silently mapped to the wrong product
+# makes this whole audit report on statements it never actually checked.
+product_of() {
+  case "$(basename "$1")" in
+    scan-manager-*)                     printf 'pkg:oci/manager' ;;
+    scan-gemm-*|scan-cutlass-gemm-*)    printf 'pkg:oci/cutlass-gemm' ;;
+    *) echo "unrecognised scan file $1; add its image to product_of" >&2; return 1 ;;
+  esac
+}
+
+# Applied: (product, advisory, package) triples actually suppressed via the vex
+# namespace. grype reports the package as .artifact.purl, which is what a
+# subcomponent names. Per file, because the product differs between them.
+: > /tmp/applied.txt
+for f in /tmp/scan-*.json; do
+  p="$(product_of "${f}")" || { return 2>/dev/null || exit 1; }
+  jq -r --arg p "${p}" '.ignoredMatches[]?
+          | select((.appliedIgnoreRules//[]) | any(.namespace=="vex"))
+          | $p + " " + .vulnerability.id + " " + (.artifact.purl // .artifact.name)' \
+    "${f}" >> /tmp/applied.txt
+done
+sort -u -o /tmp/applied.txt /tmp/applied.txt
+
+# Declared: one triple per statement per product per subcomponent.
+jq -r '[.statements[] | .vulnerability.name as $v | .products[]?
+        | (.identifiers.purl // .["@id"]) as $p | .subcomponents[]?
+        | $p + " " + $v + " " + (.identifiers.purl // .["@id"])] | unique[]' .openvex.json \
   | sort > /tmp/declared.txt
 
 comm -23 /tmp/declared.txt /tmp/applied.txt   # stale candidates
@@ -372,7 +462,7 @@ Classify each candidate before deleting:
 3. **Present under a different primary ID** (a CVE statement while grype emits the
    GHSA): **not stale** — a name mismatch. Fix per invariant 2.
 
-Deleting must be count-neutral: re-scan both platforms afterwards and confirm the
+Deleting must be count-neutral: re-scan every target afterwards and confirm the
 remaining suppressions still apply.
 
 Bump the document `version` and refresh `timestamp` in the same edit.
@@ -382,8 +472,9 @@ Bump the document `version` and refresh `timestamp` in the same edit.
 - **Suppressing something an upgrade would fix.** The most likely mistake in this
   repo, because most findings are Go module dependencies with an available fix.
 - **Using the CVE when grype emits the GHSA as primary.** Not interchangeable.
-- **Using the full image path in the PURL.** It is the basename, `pkg:oci/manager`.
-  Verified above; the other two forms silently match nothing.
+- **Using the full image path in the PURL.** It is the basename: `pkg:oci/manager`
+  or `pkg:oci/cutlass-gemm`. Verified above; the full-path forms silently match
+  nothing.
 - **Writing an `ignore:` rule in `.grype.yaml` instead of a statement here.** Three
   lines, and it skips every check above — which is exactly why
   `TestGrypeConfigCarriesNoSuppressions` refuses it.
@@ -410,9 +501,13 @@ Bump the document `version` and refresh `timestamp` in the same edit.
 - Statement policy tests: `test/releasepolicy/openvex_test.go`
 - Wiring and one-place guards: `test/releasepolicy/grype_suppressions_test.go`
 - Resolve-step tests: `test/releasepolicy/vuln_scan_resolve_test.go`
-- Image: `ghcr.io/nvidia/cluster-readiness-engine/manager`
-- Product PURL: `pkg:oci/manager`
-- Targets: newest stable release and newest published `main-<sha>`, each × amd64/arm64
+- Images: `ghcr.io/nvidia/cluster-readiness-engine/manager` (controller) and
+  `ghcr.io/nvidia/cluster-readiness-engine/cutlass-gemm` (GEMM harness, ADR-091)
+- Product PURLs: `pkg:oci/manager` and `pkg:oci/cutlass-gemm`, the registry
+  repository basename of whichever image carries the finding
+- Targets: each image's newest stable release and newest published `main-<sha>`,
+  each × amd64/arm64. Eight, or six when the harness has had no `main-<sha>`
+  rebuild inside the walk-back window
 - Grype version: `GrypeVersion.js` at the scan-action SHA pinned in the workflow
 - Scan flags in CI: `--only-fixed`, `--fail-on high` (exit code only, not a filter);
   the workflow filters the report to Critical/High when staging it

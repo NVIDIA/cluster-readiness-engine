@@ -108,7 +108,9 @@ dependencies:
               template:
                 spec:
                   containers:
-                  - image: nvcr.io/nvidia/pytorch:26.01-py3
+                  - env:
+{{ lib "nccl/mpi-launcher-prte-env.yaml" . | indent 20 }}
+                    image: nvcr.io/nvidia/pytorch:26.01-py3
                     name: node
                     resources:
                       limits:
