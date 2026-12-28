@@ -484,14 +484,3 @@ func recordNCCLBandwidthMetrics(namespace, measurement, job, workflow, ncclTest,
 		g.busBW.WithLabelValues(labels...).Set(busBW)
 	}
 }
-
-// cleanupNCCLBandwidthMetrics deletes all NCCL bandwidth gauge label sets for the given measurement.
-func cleanupNCCLBandwidthMetrics(namespace, measurement, job, workflow, ncclTest string, messageSizes []string) {
-	for _, size := range messageSizes {
-		labels := []string{namespace, measurement, job, workflow, ncclTest, size}
-		for _, g := range ncclBandwidthGaugeSets {
-			g.algBW.DeleteLabelValues(labels...)
-			g.busBW.DeleteLabelValues(labels...)
-		}
-	}
-}
