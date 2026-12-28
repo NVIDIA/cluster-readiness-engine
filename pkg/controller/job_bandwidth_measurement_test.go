@@ -83,10 +83,7 @@ func TestBandwidthMeasurementWorkflowLabelMetrics(t *testing.T) {
 			testNS, measurement.Name, job.Name, workflow,
 			input.NCCLTest, input.MessageSizeBytes, input.AlgBW, input.BusBW,
 		)
-		defer cleanupNCCLBandwidthMetrics(
-			testNS, measurement.Name, job.Name, workflow,
-			input.NCCLTest, []string{input.MessageSizeBytes},
-		)
+		defer cleanupMeasurementBandwidthMetrics(testNS, measurement.Name)
 
 		registry := prometheus.NewRegistry()
 		for _, collector := range collectors {
@@ -116,10 +113,7 @@ func TestBandwidthMeasurementWorkflowLabelMetrics(t *testing.T) {
 		}
 		sort.Slice(recorded, func(i, j int) bool { return recorded[i].Metric < recorded[j].Metric })
 
-		cleanupNCCLBandwidthMetrics(
-			testNS, measurement.Name, job.Name, workflow,
-			input.NCCLTest, []string{input.MessageSizeBytes},
-		)
+		cleanupMeasurementBandwidthMetrics(testNS, measurement.Name)
 		cleanupRemovedAllSeries := true
 		for i, collector := range collectors {
 			cleanupRemovedAllSeries = cleanupRemovedAllSeries && promtest.CollectAndCount(collector) == baseline[i]
