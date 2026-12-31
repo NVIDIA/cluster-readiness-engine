@@ -1,0 +1,37 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+
+# A driver equal to the app label value both dependencies carry. The value is a
+# cross-reference, so substitution rewrites the driver and it must be put back.
+jobSpec: '{"workload":{"trainJob":{"runtimeRef":{"name":"nccl-all-reduce-runtime"}}}}'
+dependencies:
+- apiVersion: resource.k8s.io/v1
+  kind: ResourceClaimTemplate
+  metadata:
+    name: nccl-all-reduce-rdma
+    labels: {app: dra.net}
+  spec:
+    spec:
+      devices:
+        requests:
+        - name: rdma
+          exactly: {deviceClassName: dranet-rdma}
+        config:
+        - requests: [rdma]
+          opaque: {driver: dra.net, parameters: {mtu: 9000}}
+- apiVersion: trainer.kubeflow.org/v1alpha1
+  kind: TrainingRuntime
+  metadata:
+    name: nccl-all-reduce-runtime
+    labels: {app: dra.net}
+  spec:
+    template:
+      spec:
+        replicatedJobs:
+        - name: node
+          template:
+            spec:
+              template:
+                spec:
+                  resourceClaims:
+                  - {name: rdma, resourceClaimTemplateName: nccl-all-reduce-rdma}

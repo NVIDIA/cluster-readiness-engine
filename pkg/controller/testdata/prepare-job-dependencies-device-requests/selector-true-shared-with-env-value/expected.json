@@ -1,0 +1,54 @@
+{
+  "crossReferences": [
+    "rdma"
+  ],
+  "copies": {
+    "ResourceClaimTemplate/nccl-all-reduce-rdma-89129-job": {
+      "requests": [
+        {
+          "exactly": {
+            "deviceClassName": "dranet-rdma",
+            "selectors": [
+              {
+                "cel": {
+                  "expression": "true"
+                }
+              }
+            ]
+          },
+          "name": "rdma-89129-job"
+        }
+      ]
+    },
+    "TrainingRuntime/nccl-all-reduce-runtime-89129-job": [
+      {
+        "name": "node",
+        "template": {
+          "spec": {
+            "template": {
+              "spec": {
+                "containers": [
+                  {
+                    "env": [
+                      {
+                        "name": "NVIDIA_DISABLE_REQUIRE",
+                        "value": "true"
+                      }
+                    ],
+                    "name": "node"
+                  }
+                ],
+                "resourceClaims": [
+                  {
+                    "name": "rdma-89129-job",
+                    "resourceClaimTemplateName": "nccl-all-reduce-rdma-89129-job"
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    ]
+  }
+}

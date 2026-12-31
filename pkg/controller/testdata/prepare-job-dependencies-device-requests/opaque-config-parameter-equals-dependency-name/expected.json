@@ -1,0 +1,35 @@
+{
+  "crossReferences": [
+    "rdma"
+  ],
+  "copies": {
+    "ConfigMap/sriovnetwork.k8snetworkplumbingwg.io-89129-job": {},
+    "NetworkAttachmentDefinition/sriov-net-89129-job": {},
+    "ResourceClaimTemplate/nccl-all-reduce-rdma-89129-job": {
+      "config": [
+        {
+          "opaque": {
+            "driver": "sriovnetwork.k8snetworkplumbingwg.io",
+            "parameters": {
+              "apiVersion": "sriovnetwork.k8snetworkplumbingwg.io/v1alpha1",
+              "kind": "VfConfig",
+              "netAttachDefName": "sriov-net-89129-job"
+            }
+          },
+          "requests": [
+            "rdma-89129-job"
+          ]
+        }
+      ],
+      "requests": [
+        {
+          "exactly": {
+            "deviceClassName": "sriovnetwork.k8snetworkplumbingwg.io"
+          },
+          "name": "rdma-89129-job"
+        }
+      ]
+    },
+    "TrainingRuntime/nccl-all-reduce-runtime-89129-job": {}
+  }
+}

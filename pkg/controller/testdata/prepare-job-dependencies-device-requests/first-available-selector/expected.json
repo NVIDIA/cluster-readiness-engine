@@ -1,0 +1,28 @@
+{
+  "crossReferences": [
+    "rdma"
+  ],
+  "copies": {
+    "ResourceClaimTemplate/nccl-all-reduce-rdma-89129-job": {
+      "requests": [
+        {
+          "firstAvailable": [
+            {
+              "deviceClassName": "dranet-rdma",
+              "name": "ib",
+              "selectors": [
+                {
+                  "cel": {
+                    "expression": "rdma"
+                  }
+                }
+              ]
+            }
+          ],
+          "name": "rdma-89129-job"
+        }
+      ]
+    },
+    "TrainingRuntime/nccl-all-reduce-runtime-89129-job": {}
+  }
+}

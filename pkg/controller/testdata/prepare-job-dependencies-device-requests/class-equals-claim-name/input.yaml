@@ -1,0 +1,31 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+
+# A DeviceClass named "rdma", like the request and the pod claim that use it
+# (the names the Nscale fragment gives them). "rdma" is in both dependencies
+# and is renamed as a cross-reference; the class must reach the copy as "rdma".
+jobSpec: '{"workload":{"trainJob":{"runtimeRef":{"name":"nccl-all-reduce-runtime"}}}}'
+dependencies:
+- apiVersion: resource.k8s.io/v1
+  kind: ResourceClaimTemplate
+  metadata: {name: nccl-all-reduce-rdma}
+  spec:
+    spec:
+      devices:
+        requests:
+        - name: rdma
+          exactly: {deviceClassName: rdma}
+- apiVersion: trainer.kubeflow.org/v1alpha1
+  kind: TrainingRuntime
+  metadata: {name: nccl-all-reduce-runtime}
+  spec:
+    template:
+      spec:
+        replicatedJobs:
+        - name: node
+          template:
+            spec:
+              template:
+                spec:
+                  resourceClaims:
+                  - {name: rdma, resourceClaimTemplateName: nccl-all-reduce-rdma}

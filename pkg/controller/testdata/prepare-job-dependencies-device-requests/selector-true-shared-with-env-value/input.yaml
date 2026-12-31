@@ -1,0 +1,42 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+
+# A template whose selector is "true", a valid CEL expression, while the
+# worker carries an env var whose value is "true". The string used to be a
+# cross-reference: the selector became "true-89129-job", which the API server
+# rejects as CEL, and the env value was renamed with it. Selectors are values,
+# so "true" is in the runtime alone and the selector and the env value stay
+# "true".
+jobSpec: '{"workload":{"trainJob":{"runtimeRef":{"name":"nccl-all-reduce-runtime"}}}}'
+showReplicatedJobs: true
+dependencies:
+- apiVersion: resource.k8s.io/v1
+  kind: ResourceClaimTemplate
+  metadata: {name: nccl-all-reduce-rdma}
+  spec:
+    spec:
+      devices:
+        requests:
+        - name: rdma
+          exactly:
+            deviceClassName: dranet-rdma
+            selectors:
+            - cel: {expression: "true"}
+- apiVersion: trainer.kubeflow.org/v1alpha1
+  kind: TrainingRuntime
+  metadata: {name: nccl-all-reduce-runtime}
+  spec:
+    template:
+      spec:
+        replicatedJobs:
+        - name: node
+          template:
+            spec:
+              template:
+                spec:
+                  resourceClaims:
+                  - {name: rdma, resourceClaimTemplateName: nccl-all-reduce-rdma}
+                  containers:
+                  - name: node
+                    env:
+                    - {name: NVIDIA_DISABLE_REQUIRE, value: "true"}

@@ -1,0 +1,45 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+
+# Capacity requests are quantities. "500m" equals a CPU quantity of the worker
+# and is not a cross-reference, so both keep it. "100k" is renamed as the
+# ConfigMap's name and must be put back. A ConfigMap named like a quantity is
+# contrived; it pins the string handling.
+jobSpec: '{"workload":{"trainJob":{"runtimeRef":{"name":"nccl-all-reduce-runtime"}}}}'
+showReplicatedJobs: true
+dependencies:
+- apiVersion: v1
+  kind: ConfigMap
+  metadata: {name: 100k}
+- apiVersion: resource.k8s.io/v1
+  kind: ResourceClaimTemplate
+  metadata: {name: nccl-all-reduce-rdma}
+  spec:
+    spec:
+      devices:
+        requests:
+        - name: rdma
+          exactly:
+            deviceClassName: dranet-rdma
+            capacity:
+              requests: {cores: 500m, bandwidth: 100k}
+- apiVersion: trainer.kubeflow.org/v1alpha1
+  kind: TrainingRuntime
+  metadata: {name: nccl-all-reduce-runtime}
+  spec:
+    template:
+      spec:
+        replicatedJobs:
+        - name: node
+          template:
+            spec:
+              template:
+                spec:
+                  resourceClaims:
+                  - {name: rdma, resourceClaimTemplateName: nccl-all-reduce-rdma}
+                  containers:
+                  - name: node
+                    resources: {requests: {cpu: 500m}}
+                  volumes:
+                  - name: settings
+                    configMap: {name: 100k}

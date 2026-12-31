@@ -1,0 +1,40 @@
+{
+  "crossReferences": [
+    "pool",
+    "rdma"
+  ],
+  "copies": {
+    "ResourceClaimTemplate/nccl-all-reduce-rdma-89129-job": {
+      "apiVersion": "resource.k8s.io/v1",
+      "kind": "ResourceClaimTemplate",
+      "metadata": {
+        "name": "nccl-all-reduce-rdma-89129-job",
+        "labels": {
+          "app": "pool-89129-job",
+          "capacity": "pool-89129-job",
+          "deviceClassName": "pool-89129-job"
+        }
+      },
+      "spec": {
+        "metadata": {
+          "labels": {
+            "tolerations": "pool-89129-job"
+          }
+        },
+        "spec": {
+          "devices": {
+            "requests": [
+              {
+                "name": "rdma-89129-job",
+                "exactly": {
+                  "deviceClassName": "dranet-rdma"
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    "TrainingRuntime/nccl-all-reduce-runtime-89129-job": {}
+  }
+}
