@@ -10,6 +10,11 @@
           "opaque": {
             "driver": "dra.net",
             "parameters": {
+              "config": {
+                "names": [
+                  "config-89129-job"
+                ]
+              },
               "mtu": 9000
             }
           },

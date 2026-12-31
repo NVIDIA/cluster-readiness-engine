@@ -2,7 +2,8 @@
 # SPDX-License-Identifier: Apache-2.0
 
 # A ResourceClaim has the same device claim one level shallower. Its class,
-# selector, driver and parameter equal the claim name and must be kept, while
+# selector, driver and parameter equal "rdma", the name of the pod's claim: a
+# renamed cross-reference, not a dependency's name. They must be kept, while
 # the request names follow the rename.
 jobSpec: '{"workload":{"trainJob":{"runtimeRef":{"name":"nccl-all-reduce-runtime"}}}}'
 dependencies:

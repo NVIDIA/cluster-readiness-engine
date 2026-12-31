@@ -1,0 +1,25 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+
+# Labels named like device fields, whose value "pool" the runtime shares. They
+# are not device fields, so they follow the rename like the "app" label.
+jobSpec: '{"workload":{"trainJob":{"runtimeRef":{"name":"nccl-all-reduce-runtime"}}}}'
+rawDependencies:
+- '{"apiVersion":"resource.k8s.io/v1","kind":"ResourceClaimTemplate","metadata":{"name":"nccl-all-reduce-rdma","labels":{"app":"pool","capacity":"pool","deviceClassName":"pool"}},"spec":{"metadata":{"labels":{"tolerations":"pool"}},"spec":{"devices":{"requests":[{"name":"rdma","exactly":{"deviceClassName":"dranet-rdma"}}]}}}}'
+dependencies:
+- apiVersion: trainer.kubeflow.org/v1alpha1
+  kind: TrainingRuntime
+  metadata:
+    name: nccl-all-reduce-runtime
+    labels: {app: pool}
+  spec:
+    template:
+      spec:
+        replicatedJobs:
+        - name: node
+          template:
+            spec:
+              template:
+                spec:
+                  resourceClaims:
+                  - {name: rdma, resourceClaimTemplateName: nccl-all-reduce-rdma}

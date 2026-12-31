@@ -11,6 +11,7 @@ import (
 	"github.com/NVIDIA/cluster-readiness-engine/pkg/testutil"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/types"
+	utiljson "k8s.io/apimachinery/pkg/util/json"
 	"sigs.k8s.io/yaml"
 
 	nvcrev1alpha1 "github.com/NVIDIA/cluster-readiness-engine/api/v1alpha1"
@@ -266,7 +267,7 @@ func TestSuffixRaw(t *testing.T) {
 		}
 
 		obj := &unstructured.Unstructured{}
-		if err := json.Unmarshal(
+		if err := utiljson.Unmarshal(
 			[]byte(suffixRaw([]byte(input.Raw), input.Replacements)), &obj.Object); err != nil {
 			return err
 		}

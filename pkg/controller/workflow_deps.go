@@ -4,10 +4,12 @@
 package controller
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"maps"
 	"reflect"
 	"regexp"
@@ -18,6 +20,7 @@ import (
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+	utiljson "k8s.io/apimachinery/pkg/util/json"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	logf "sigs.k8s.io/controller-runtime/pkg/log"
 
@@ -632,13 +635,18 @@ func prepareJobDependencies(
 		}
 	}
 
-	// Job-scoped DeviceClass dependencies, whose rename a deviceClassName follows.
+	// Job-scoped dependencies, counted by name, whose rename a driver's opaque
+	// parameter follows, and the DeviceClasses among them, whose rename a
+	// deviceClassName follows.
+	jobNames := make(map[string]int, len(jobDeps))
 	jobDeviceClasses := make(map[string]bool)
 	for _, dep := range jobDeps {
-		if extractKind(dep.Raw) != kindDeviceClass {
+		name := extractMetadataName(dep.Raw)
+		if name == "" {
 			continue
 		}
-		if name := extractMetadataName(dep.Raw); name != "" {
+		jobNames[name]++
+		if extractKind(dep.Raw) == kindDeviceClass {
 			jobDeviceClasses[name] = true
 		}
 	}
@@ -661,7 +669,7 @@ func prepareJobDependencies(
 		}
 		// Likewise the fields of a device kind that describe the cluster's
 		// devices rather than refer to a dependency.
-		renamed, err = preserveDeviceFields(dep.Raw, renamed, replacements, jobDeviceClasses)
+		renamed, err = preserveDeviceFields(dep.Raw, renamed, replacements, jobNames, jobDeviceClasses)
 		if err != nil {
 			return preparedJob{}, fmt.Errorf("failed to rename job dependency: %w", err)
 		}
@@ -711,7 +719,8 @@ func (r *WorkflowReconciler) createJobDependencies(
 	hasNewComputeDomain := false
 	for i, dep := range prepared.originals {
 		obj := &unstructured.Unstructured{}
-		if err := json.Unmarshal(prepared.renamed[i].Raw, &obj.Object); err != nil {
+		// Not encoding/json, which would round an integer past 2^53.
+		if err := utiljson.Unmarshal(prepared.renamed[i].Raw, &obj.Object); err != nil {
 			return refs, fmt.Errorf("failed to unmarshal suffixed dependency: %w", err)
 		}
 		if group.Retries > 0 {
@@ -850,6 +859,14 @@ const (
 	// kindDeviceClass the one dependency kind it can refer to.
 	keyDeviceClassName = "deviceClassName"
 	kindDeviceClass    = "DeviceClass"
+
+	// keyOpaque is the field that configures a driver, and keyOpaqueParameters
+	// the key mapDeviceStrings gives every string in its parameters.
+	keyOpaque           = "opaque"
+	keyOpaqueParameters = "opaque.parameters"
+
+	// keyMetadata is the field that holds an object's or a template's metadata.
+	keyMetadata = "metadata"
 )
 
 // deviceKinds are the resource.k8s.io kinds that name a DeviceClass or DRA
@@ -861,17 +878,24 @@ var deviceKinds = map[string]bool{
 }
 
 // mapDeviceStrings replaces every string value under v with fn(key, value),
-// where key is the field that holds it. Object keys are left alone, and so are
-// the fields that only describe devices or configure their driver, which are
-// never references to another dependency.
+// where key is the field that holds it, keyMetadata anywhere in an object's
+// metadata, or keyOpaqueParameters anywhere in a driver's opaque parameters.
+// Object keys are left alone, and so are the fields that only describe devices
+// or name their driver, which are not treated as references to another
+// dependency.
 func mapDeviceStrings(v any, key string, fn func(key, value string) string) any {
 	switch val := v.(type) {
 	case string:
 		return fn(key, val)
 	case map[string]any:
 		for k, child := range val {
-			switch k {
-			case "cel", "opaque", "tolerations", "capacity":
+			switch {
+			case key == keyMetadata, key == keyOpaqueParameters:
+				// A key in here may be named like a device field.
+				val[k] = mapDeviceStrings(child, key, fn)
+			case key == keyOpaque && k == "parameters":
+				val[k] = mapDeviceStrings(child, keyOpaqueParameters, fn)
+			case key == keyOpaque, k == "cel", k == "tolerations", k == "capacity":
 			default:
 				val[k] = mapDeviceStrings(child, k, fn)
 			}
@@ -885,9 +909,10 @@ func mapDeviceStrings(v any, key string, fn func(key, value string) string) any 
 }
 
 // referenceStrings returns the strings detectCrossRefs counts in a dependency.
-// A device kind's class names are left out with what mapDeviceStrings skips:
-// counted, a class named "node" would rename the "node" replicatedJob. A class
-// that names a job-scoped DeviceClass is renamed as that dependency's name.
+// A device kind's class names and opaque parameters are left out with what
+// mapDeviceStrings skips: counted, a class named "node" would rename the "node"
+// replicatedJob. Those that refer to a job-scoped dependency are still renamed;
+// see preserveDeviceFields.
 func referenceStrings(raw []byte) []string {
 	var obj map[string]any
 	if !deviceKinds[extractKind(raw)] || json.Unmarshal(raw, &obj) != nil {
@@ -895,7 +920,7 @@ func referenceStrings(raw []byte) []string {
 	}
 	var result []string
 	mapDeviceStrings(obj, "", func(key, value string) string {
-		if key != keyDeviceClassName {
+		if key != keyDeviceClassName && key != keyOpaqueParameters {
 			result = append(result, value)
 		}
 		return value
@@ -904,24 +929,33 @@ func referenceStrings(raw []byte) []string {
 }
 
 // preserveDeviceFields undoes what suffixRaw rewrote in a device kind without
-// it being a reference: object keys, what mapDeviceStrings skips, and class
-// names other than those of jobDeviceClasses, the job-scoped DeviceClasses.
+// it being a reference: object keys, what mapDeviceStrings skips, class names
+// that are not a job-scoped DeviceClass (jobDeviceClasses), and opaque
+// parameters that are not the name of another job-scoped dependency (jobNames,
+// which counts this one too).
 // It renames original again by field instead of repairing renamed, whose keys
 // may no longer line up. When the two agree, renamed keeps its bytes.
-func preserveDeviceFields(original, renamed []byte, replacements map[string]string, jobDeviceClasses map[string]bool) ([]byte, error) {
+func preserveDeviceFields(original, renamed []byte, replacements map[string]string, jobNames map[string]int, jobDeviceClasses map[string]bool) ([]byte, error) {
 	if !deviceKinds[extractKind(original)] {
 		return renamed, nil
 	}
-	var want, got map[string]any
-	if err := json.Unmarshal(original, &want); err != nil {
+	want, err := decodeKeepingNumbers(original)
+	if err != nil {
 		return nil, fmt.Errorf("unmarshal pre-rename dependency: %w", err)
 	}
-	if err := json.Unmarshal(renamed, &got); err != nil {
+	got, err := decodeKeepingNumbers(renamed)
+	if err != nil {
 		return nil, fmt.Errorf("unmarshal renamed dependency: %w", err)
 	}
+	self := extractMetadataName(original)
 	mapDeviceStrings(want, "", func(key, value string) string {
 		newName, ok := replacements[value]
-		if !ok || (key == keyDeviceClassName && !jobDeviceClasses[value]) {
+		others := jobNames[value]
+		if value == self {
+			others--
+		}
+		if !ok || (key == keyDeviceClassName && !jobDeviceClasses[value]) ||
+			(key == keyOpaqueParameters && others == 0) {
 			return value
 		}
 		return newName
@@ -930,6 +964,24 @@ func preserveDeviceFields(original, renamed []byte, replacements map[string]stri
 		return renamed, nil
 	}
 	return json.Marshal(want)
+}
+
+// decodeKeepingNumbers decodes a JSON object as json.Unmarshal does, except
+// that numbers are kept as json.Number, so re-encoding writes each one as its
+// original token. As float64, an integer past 2^53, such as one in a driver's
+// opaque parameters, would be written rounded.
+func decodeKeepingNumbers(data []byte) (map[string]any, error) {
+	dec := json.NewDecoder(bytes.NewReader(data))
+	dec.UseNumber()
+	var obj map[string]any
+	if err := dec.Decode(&obj); err != nil {
+		return nil, err
+	}
+	// Like json.Unmarshal, reject anything after the document.
+	if _, err := dec.Token(); !errors.Is(err, io.EOF) {
+		return nil, errors.New("unexpected data after top-level value")
+	}
+	return obj, nil
 }
 
 // collectAllStrings recursively walks a JSON value and collects all string values.

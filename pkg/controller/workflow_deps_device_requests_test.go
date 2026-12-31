@@ -4,10 +4,15 @@
 package controller
 
 import (
+	"context"
 	"encoding/json"
 	"sort"
 	"testing"
 
+	"github.com/stretchr/testify/require"
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+	"sigs.k8s.io/controller-runtime/pkg/client"
+	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 	"sigs.k8s.io/yaml"
 
 	nvcrev1alpha1 "github.com/NVIDIA/cluster-readiness-engine/api/v1alpha1"
@@ -29,8 +34,8 @@ func TestPrepareJobDependenciesKeepsDeviceRequests(t *testing.T) {
 			JobSpec      string           `json:"jobSpec"`
 			Dependencies []map[string]any `json:"dependencies"`
 			// RawDependencies are taken byte for byte and their copies are
-			// reported whole, in their own key order, for a case about a copy
-			// keeping its bytes.
+			// reported whole, in their own key order, for a case about a copy's
+			// exact bytes, its metadata or a kind without device fields.
 			RawDependencies []string `json:"rawDependencies"`
 			// ShowReplicatedJobs reports the runtime copy's replicatedJobs, for
 			// a case about which of the runtime's own strings are renamed.
@@ -131,4 +136,35 @@ func TestPrepareJobDependenciesKeepsDeviceRequests(t *testing.T) {
 		tc.Actual = string(b) + "\n"
 		return nil
 	})
+}
+
+// TestCreateJobDependenciesKeepsIntegers pins that an integer past 2^53, here
+// in a driver's opaque parameters, is not rounded in the copy that is created.
+func TestCreateJobDependenciesKeepsIntegers(t *testing.T) {
+	ctx := context.Background()
+	workflow := &nvcrev1alpha1.Workflow{Name: "rail-check-89129", Namespace: testNS}
+	workflow.Spec.Dependencies = []nvcrev1alpha1.DependencySpec{{Raw: []byte(
+		`{"apiVersion":"resource.k8s.io/v1","kind":"ResourceClaimTemplate","metadata":{"name":"rdma"},` +
+			`"spec":{"spec":{"devices":{"requests":[{"name":"rdma","exactly":{"deviceClassName":"rdma"}}],` +
+			`"config":[{"opaque":{"driver":"rdma.example.com","parameters":{"cookie":9007199254740993}}}]}}}}`)}}
+	group := &nvcrev1alpha1.GroupStatus{Name: testGroupZero}
+	orch := &nvcrev1alpha1.OrchestrationStatus{TotalGroups: 1, CurrentIteration: 1}
+	spec := &nvcrev1alpha1.JobSpec{}
+	require.NoError(t, json.Unmarshal([]byte(`{"workload":{"trainJob":{"runtimeRef":{"name":"rdma"}}}}`), spec))
+
+	prepared, err := prepareJobDependencies(workflow, group, orch, spec)
+	require.NoError(t, err)
+	c := fake.NewClientBuilder().WithScheme(newFallbackScheme(t)).Build()
+	r := &WorkflowReconciler{Client: c, Scheme: c.Scheme()}
+	refs, err := r.createJobDependencies(ctx, workflow, group, orch, prepared)
+	require.NoError(t, err)
+	require.Len(t, refs, 1)
+
+	created := &unstructured.Unstructured{}
+	created.SetAPIVersion(refs[0].APIVersion)
+	created.SetKind(refs[0].Kind)
+	require.NoError(t, c.Get(ctx, client.ObjectKey{Namespace: refs[0].Namespace, Name: refs[0].Name}, created))
+	raw, err := created.MarshalJSON()
+	require.NoError(t, err)
+	require.Contains(t, string(raw), `"cookie":9007199254740993`)
 }

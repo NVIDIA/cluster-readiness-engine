@@ -22,6 +22,8 @@ Remove `LifecycleSpec` entirely from the `DependencySpec` API. Replace explicit 
 2. **Detect cross-refs**: Find resource-name-shaped strings that appear in 2+ job-scoped deps but aren't any dep's `metadata.name`.
 3. **Order**: Build a directed graph from inter-dependency references and topologically sort.
 
+Since 2026-12-22, step 2 does not count DRA device fields; see [Amendments](#amendments).
+
 Always auto-cleanup all dependencies.
 
 ## Implementation
@@ -48,7 +50,7 @@ Cluster-scoped resources (kind starting with "Cluster") are never classified as 
 
 ### Algorithm: Detect Cross-References
 
-For all job-scoped deps, collect every string value that matches `resourceNameRegex`. Strings appearing in 2+ deps that aren't any dep's `metadata.name` are cross-references needing per-job suffixing.
+For all job-scoped deps, collect every string value that matches `resourceNameRegex`. Strings appearing in 2+ deps that aren't any dep's `metadata.name` are cross-references needing per-job suffixing. DRA device fields are not counted; see [Amendments](#amendments).
 
 ### Algorithm: Order Dependencies
 
@@ -107,11 +109,11 @@ Remove all `lifecycle` blocks from catalog YAML entries. The inference engine de
 
 ## Amendments
 
-### 2026-12-22 — DRA device fields are not references
+### 2026-12-22 — DRA device fields are not counted as references
 
 Counting every name-shaped string, as decision 2 and *Detect Cross-References* describe, also counted strings that name something in the cluster. Two ResourceClaimTemplates on one DeviceClass made the class a cross-reference, and both copies asked for a suffixed class that does not exist ([issue #673](https://github.com/NVIDIA/cluster-readiness-engine/issues/673)).
 
-In a DeviceClass, ResourceClaim or ResourceClaimTemplate, `deviceClassName` and the fields that only describe devices or configure their driver (`cel`, `opaque`, `tolerations`, `capacity`) are no longer counted. They also reach the per-job copy as written when they equal a string that is renamed, as do the object's keys. One exception: a `deviceClassName` that names a job-scoped DeviceClass dependency follows its rename.
+In a DeviceClass, ResourceClaim or ResourceClaimTemplate, `deviceClassName` and the fields that only describe devices or configure their driver (`cel`, `opaque`, `tolerations`, `capacity`) are no longer counted. They also reach the per-job copy as written when they equal a string that is renamed, as do the object's keys. Two exceptions follow the rename: a `deviceClassName` that names a job-scoped DeviceClass dependency, and a value in `opaque.parameters` that is the name of another job-scoped dependency, such as a NetworkAttachmentDefinition.
 
 This also corrects the first *Negative* consequence. A shared label value is still a cross-reference, but suffixing it was not harmless when a device field equalled it.
 
