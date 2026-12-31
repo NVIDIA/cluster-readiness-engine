@@ -864,6 +864,9 @@ const (
 	// the key mapDeviceStrings gives every string in its parameters.
 	keyOpaque           = "opaque"
 	keyOpaqueParameters = "opaque.parameters"
+
+	// keyMetadata is the field that holds an object's or a template's metadata.
+	keyMetadata = "metadata"
 )
 
 // deviceKinds are the resource.k8s.io kinds that name a DeviceClass or DRA
@@ -875,10 +878,11 @@ var deviceKinds = map[string]bool{
 }
 
 // mapDeviceStrings replaces every string value under v with fn(key, value),
-// where key is the field that holds it, or keyOpaqueParameters anywhere in a
-// driver's opaque parameters. Object keys are left alone, and so are the fields
-// that only describe devices or name their driver, which are not treated as
-// references to another dependency.
+// where key is the field that holds it, keyMetadata anywhere in an object's
+// metadata, or keyOpaqueParameters anywhere in a driver's opaque parameters.
+// Object keys are left alone, and so are the fields that only describe devices
+// or name their driver, which are not treated as references to another
+// dependency.
 func mapDeviceStrings(v any, key string, fn func(key, value string) string) any {
 	switch val := v.(type) {
 	case string:
@@ -886,7 +890,10 @@ func mapDeviceStrings(v any, key string, fn func(key, value string) string) any 
 	case map[string]any:
 		for k, child := range val {
 			switch {
-			case key == keyOpaqueParameters, key == keyOpaque && k == "parameters":
+			case key == keyMetadata, key == keyOpaqueParameters:
+				// A key in here may be named like a device field.
+				val[k] = mapDeviceStrings(child, key, fn)
+			case key == keyOpaque && k == "parameters":
 				val[k] = mapDeviceStrings(child, keyOpaqueParameters, fn)
 			case key == keyOpaque, k == "cel", k == "tolerations", k == "capacity":
 			default:

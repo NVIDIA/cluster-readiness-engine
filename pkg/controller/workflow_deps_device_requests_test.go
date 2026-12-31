@@ -35,7 +35,7 @@ func TestPrepareJobDependenciesKeepsDeviceRequests(t *testing.T) {
 			Dependencies []map[string]any `json:"dependencies"`
 			// RawDependencies are taken byte for byte and their copies are
 			// reported whole, in their own key order, for a case about a copy's
-			// exact bytes or a kind without device fields.
+			// exact bytes, its metadata or a kind without device fields.
 			RawDependencies []string `json:"rawDependencies"`
 			// ShowReplicatedJobs reports the runtime copy's replicatedJobs, for
 			// a case about which of the runtime's own strings are renamed.
