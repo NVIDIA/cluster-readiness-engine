@@ -1,0 +1,60 @@
+{
+  "crossReferences": [
+    "rdma",
+    "sriov"
+  ],
+  "copies": {
+    "NetworkAttachmentDefinition/sriov-net-89129-job": {},
+    "ResourceClaimTemplate/rdma0-89129-job": {
+      "config": [
+        {
+          "opaque": {
+            "driver": "dra.net",
+            "parameters": {
+              "interface": {
+                "name": "rdma0"
+              }
+            }
+          },
+          "requests": [
+            "rdma-89129-job"
+          ]
+        }
+      ],
+      "requests": [
+        {
+          "exactly": {
+            "deviceClassName": "dranet-rdma"
+          },
+          "name": "rdma-89129-job"
+        }
+      ]
+    },
+    "ResourceClaimTemplate/sriov-net-89129-job": {
+      "config": [
+        {
+          "opaque": {
+            "driver": "sriovnetwork.k8snetworkplumbingwg.io",
+            "parameters": {
+              "apiVersion": "sriovnetwork.k8snetworkplumbingwg.io/v1alpha1",
+              "kind": "VfConfig",
+              "netAttachDefName": "sriov-net-89129-job"
+            }
+          },
+          "requests": [
+            "sriov-89129-job"
+          ]
+        }
+      ],
+      "requests": [
+        {
+          "exactly": {
+            "deviceClassName": "sriovnetwork.k8snetworkplumbingwg.io"
+          },
+          "name": "sriov-89129-job"
+        }
+      ]
+    },
+    "TrainingRuntime/nccl-all-reduce-runtime-89129-job": {}
+  }
+}

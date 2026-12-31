@@ -22,8 +22,10 @@ followed them.
   fields that describe devices or configure their driver as written (#673). Each was
   given the per-job suffix when it equalled a renamed string, such as a class two
   templates share, which left the worker pods Pending until `timeoutPerJob`. A class
-  that names a job-scoped DeviceClass dependency still follows its rename. No catalog
-  entry is affected.
+  that names a job-scoped DeviceClass dependency, or a driver parameter whose value is
+  the name of another job-scoped dependency, still follows its rename. Creating the
+  copies of these three kinds no longer rounds an integer past 2^53, such as one in a
+  driver's opaque parameters. No catalog entry is affected.
 
 ## [0.17.0] - 2026-12-21
 

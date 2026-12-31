@@ -2,8 +2,9 @@
 # SPDX-License-Identifier: Apache-2.0
 
 # A job-scoped DeviceClass with its own selectors and config. The selector
-# "true" equals an env value, and the config's driver and parameter equal the
-# claim name; all of them must reach the copy as written.
+# "true" equals an env value, and the config's driver and parameter equal
+# "rdma", the name of the pod's claim: a renamed cross-reference, not a
+# dependency's name. All of them must reach the copy as written.
 jobSpec: '{"workload":{"trainJob":{"runtimeRef":{"name":"nccl-all-reduce-runtime"}}}}'
 showReplicatedJobs: true
 dependencies:
