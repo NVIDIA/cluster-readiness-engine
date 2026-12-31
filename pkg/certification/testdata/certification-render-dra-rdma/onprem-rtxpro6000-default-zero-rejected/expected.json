@@ -1,0 +1,3 @@
+{
+  "error": "rdmaDeviceClassName is set for communication/nccl-all-reduce, but mlnxPerNode resolves to 0 there (GPU architecture \"rtxpro6000\"); rdmaDeviceClassName needs mlnxPerNode above 0, the number of RDMA NICs each node should claim. Set mlnxPerNode, or set rdmaDeviceClassName only in the categories that should claim NICs"
+}

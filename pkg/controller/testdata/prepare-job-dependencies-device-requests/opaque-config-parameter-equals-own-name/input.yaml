@@ -1,0 +1,55 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+
+# Parameters equal to their own template's name. The interface "rdma0" is not a
+# reference to the template "rdma0" and stays. "sriov-net" is also the name of
+# a job-scoped NetworkAttachmentDefinition, so it follows the rename.
+jobSpec: '{"workload":{"trainJob":{"runtimeRef":{"name":"nccl-all-reduce-runtime"}}}}'
+dependencies:
+- apiVersion: resource.k8s.io/v1
+  kind: ResourceClaimTemplate
+  metadata: {name: rdma0}
+  spec:
+    spec:
+      devices:
+        requests:
+        - name: rdma
+          exactly: {deviceClassName: dranet-rdma}
+        config:
+        - requests: [rdma]
+          opaque: {driver: dra.net, parameters: {interface: {name: rdma0}}}
+- apiVersion: resource.k8s.io/v1
+  kind: ResourceClaimTemplate
+  metadata: {name: sriov-net}
+  spec:
+    spec:
+      devices:
+        requests:
+        - name: sriov
+          exactly: {deviceClassName: sriovnetwork.k8snetworkplumbingwg.io}
+        config:
+        - requests: [sriov]
+          opaque:
+            driver: sriovnetwork.k8snetworkplumbingwg.io
+            parameters:
+              apiVersion: sriovnetwork.k8snetworkplumbingwg.io/v1alpha1
+              kind: VfConfig
+              netAttachDefName: sriov-net
+- apiVersion: k8s.cni.cncf.io/v1
+  kind: NetworkAttachmentDefinition
+  metadata: {name: sriov-net}
+- apiVersion: trainer.kubeflow.org/v1alpha1
+  kind: TrainingRuntime
+  metadata: {name: nccl-all-reduce-runtime}
+  spec:
+    template:
+      spec:
+        replicatedJobs:
+        - name: node
+          template:
+            spec:
+              template:
+                spec:
+                  resourceClaims:
+                  - {name: rdma, resourceClaimTemplateName: rdma0}
+                  - {name: sriov, resourceClaimTemplateName: sriov-net}

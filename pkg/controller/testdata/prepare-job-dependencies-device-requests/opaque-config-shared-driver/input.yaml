@@ -1,0 +1,51 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+
+# Two job-scoped templates, on different classes, that pass opaque config to
+# one DRA driver. The driver name, like a class, names something in the
+# cluster rather than another dependency. Shared by both templates it used to
+# count as a cross-reference, and both copies named the driver
+# "dra.net-89129-job", whose config no kubelet plugin reads. It is a value, so
+# both copies keep the driver. A config's requests name the template's own
+# requests and follow their rename.
+jobSpec: '{"workload":{"trainJob":{"runtimeRef":{"name":"nccl-all-reduce-runtime"}}}}'
+dependencies:
+- apiVersion: resource.k8s.io/v1
+  kind: ResourceClaimTemplate
+  metadata: {name: nccl-all-reduce-rail0}
+  spec:
+    spec:
+      devices:
+        requests:
+        - name: rail0
+          exactly: {deviceClassName: dranet-rail0}
+        config:
+        - requests: [rail0]
+          opaque: {driver: dra.net, parameters: {interface: {mtu: 9000}}}
+- apiVersion: resource.k8s.io/v1
+  kind: ResourceClaimTemplate
+  metadata: {name: nccl-all-reduce-rail1}
+  spec:
+    spec:
+      devices:
+        requests:
+        - name: rail1
+          exactly: {deviceClassName: dranet-rail1}
+        config:
+        - requests: [rail1]
+          opaque: {driver: dra.net, parameters: {interface: {mtu: 9000}}}
+- apiVersion: trainer.kubeflow.org/v1alpha1
+  kind: TrainingRuntime
+  metadata: {name: nccl-all-reduce-runtime}
+  spec:
+    template:
+      spec:
+        replicatedJobs:
+        - name: node
+          template:
+            spec:
+              template:
+                spec:
+                  resourceClaims:
+                  - {name: rail0, resourceClaimTemplateName: nccl-all-reduce-rail0}
+                  - {name: rail1, resourceClaimTemplateName: nccl-all-reduce-rail1}

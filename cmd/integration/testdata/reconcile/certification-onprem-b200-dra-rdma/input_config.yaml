@@ -1,0 +1,36 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+
+# The Certification moves from WorkflowCreated to WorkflowRunning on a
+# reconcile of its own, after the Workflow exists. Waiting on the Workflow
+# alone can collect the Certification before that reconcile runs.
+steps:
+  - waitFor:
+      kind: Workflow
+      name: onprem-b2-dra-communicati-89129
+      namespace: default
+      condition: InProgress
+      reason: JobRunning
+waitFor:
+  kind: Certification
+  name: onprem-b2-dra
+  namespace: default
+  condition: InProgress
+  reason: WorkflowRunning
+collect:
+  - kind: Certification
+    name: onprem-b2-dra
+    namespace: default
+  - kind: Workflow
+    name: onprem-b2-dra-communicati-89129
+    namespace: default
+events:
+  # b200 is a listed architecture and detection is skipped, so the projection
+  # must contain neither GPUArchitectureDefaults nor NICResourceDetection.
+  # WorkflowCreated is the last event the create path emits, so waiting for it
+  # makes the projection deterministic.
+  - involvedKind: Certification
+    involvedName: onprem-b2-dra
+    namespace: default
+    expect:
+      - {type: Normal, reason: WorkflowCreated}

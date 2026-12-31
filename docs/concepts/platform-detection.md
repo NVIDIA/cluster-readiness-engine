@@ -107,6 +107,7 @@ Different GPU architectures and cloud platforms require different Kubernetes res
 | GB200/GB300 | On-prem | InfiniBand | arm64/GPU taint tolerations, portable IB NCCL env (no HCA pinning), NIC resource auto-detected or set via `nicResourceName`, ComputeDomain |
 | Vera Rubin NVL72 | On-prem | Multi-node NVLink | Four GPUs per node and no NIC request by default (`mlnxPerNode: 0`), because the trays seen so far advertise no RDMA resource; ComputeDomain, plus the same tolerations and portable IB env as GB200/GB300 on-prem. At a site whose fabric does expose one, set `mlnxPerNode` and the resource name is auto-detected or set via `nicResourceName` |
 | B200/B300 (x86 HGX) | On-prem | InfiniBand or RoCE via the site's RDMA device plugin | `nvidia.com/gpu:NoSchedule` toleration (any taint value, on the MPI launcher too), NIC resource auto-detected or set via `nicResourceName`, or one resource and Multus network per rail via `networkAttachments`; no NCCL environment, no ComputeDomain (NVLink does not span nodes) |
+| Any | On-prem, NICs from DRA | InfiniBand or RoCE via a DRA driver such as DraNet | With `rdmaDeviceClassName` set, a DRA claim for `mlnxPerNode` devices of that DeviceClass instead of the NIC resource, beside the rest of the architecture's on-prem row; see [NICs from a DRA DeviceClass](#nics-from-a-dra-deviceclass) |
 | GB200 | OCI | RoCE | No NIC request by default (`mlnxPerNode: 0`); ComputeDomain. Set `mlnxPerNode` to request `nvidia.com/mlnxnics` and as many attachments to the [detected RDMA network](#oci-rdma-network) |
 | GB300 | OCI | RoCE | `nvidia.com/mlnxnics: 4`, four attachments to the [detected RDMA network](#oci-rdma-network), ComputeDomain |
 | L40S | OCI | RoCE | `nvidia.com/mlnxnics: 2`, two attachments to the [detected RDMA network](#oci-rdma-network) |
@@ -528,6 +529,39 @@ spec:
 </Warning>
 
 Diagnostics (`dcgm-level4`) needs no on-prem override: it already tolerates all taints and runs intra-node, so it schedules on tainted arm64 nodes unchanged.
+
+### NICs from a DRA DeviceClass
+
+Some on-prem clusters hand out their RDMA NICs through Dynamic Resource Allocation rather than a device plugin, most often with DraNet (driver `dra.net`) under a DeviceClass the site defines. Such a cluster advertises no NIC extended resource, so NCCL finds no RDMA device and falls back to sockets. Name the DeviceClass with `rdmaDeviceClassName`, at the spec level or in a category's `options`:
+
+```yaml
+spec:
+  rdmaDeviceClassName: dranet-rdma
+  # Optional: CEL placed verbatim in the claim; here, one port per node.
+  rdmaDeviceSelector: >-
+    device.attributes["dra.net"].rdmaDevice == "mlx5_0"
+  # NICs each worker claims; must resolve above 0.
+  mlnxPerNode: 1
+  env:
+    - name: NCCL_SOCKET_IFNAME   # keep NCCL's bootstrap on the pod network
+      value: eth0
+```
+
+The entries whose traffic crosses a NIC (`nccl-all-reduce`, `nccl-all-gather`, `nccl-alltoall`, `nccl-loopback` and both Nemotron training entries) render a ResourceClaimTemplate `<entry>-rdma` for `mlnxPerNode` devices of the class and attach it as the claim `rdma` to the worker container. Nothing else changes: the MPI launcher gets no claim, the GPU request stays, and the tolerations and NCCL environment are whatever the architecture's own on-prem override renders. `dcgm-level4` and `nccl-loopback-nvswitch` claim nothing.
+
+It works on every GPU architecture, and only on on-prem targets. Before any Workflow is created, the Certification fails with `RDMADeviceClassValidationFailed` when a category resolves a class on another platform, with `mlnxPerNode` resolving to 0 (the default on Vera Rubin NVL72 and RTX PRO 6000), or with a selector over the 10240 bytes the API server accepts. A class set at the spec level is checked in every category, so set it per category when only some categories should claim NICs. `nvcrectl certification render` applies the same checks.
+
+The class is mutually exclusive with `nicResourceName`, `networkAttachments` and `rdmaDeviceAccess: hostPath`, and skips NIC resource auto-detection. A category that sets the class replaces a spec-level `nicResourceName` or `networkAttachments`, and the reverse; a `hostPath` and a class on different levels fail the Certification as `WorkflowValidationFailed`.
+
+On nodes that also carry Ethernet RDMA NICs, such as RoCE storage NICs, keep them out of the claim: DraNet moves a claimed Ethernet NIC's netdev into the pod, which cuts the node's storage while the test runs. `device.attributes["dra.net"].?ifName.orValue("ib").startsWith("ib")` keeps only the InfiniBand devices, which DraNet publishes without an `ifName`. NVCRE does not compile the selector, and an expression the API server refuses leaves the Workflow `InProgress` while it retries, so check a new one with `nvcrectl certification render --dry-run`.
+
+NVCRE does not read the DeviceClass. A class the cluster does not define, or fewer matching devices on a node than `mlnxPerNode`, leaves the worker pods Pending until `timeoutPerJob` fails the Job. To see what a node offers:
+
+```bash
+kubectl get resourceslices --field-selector spec.nodeName=<gpu-node> -o yaml
+```
+
+See [ADR-113](https://github.com/NVIDIA/cluster-readiness-engine/blob/main/docs/designs/113-dra-rdma-device-class.md).
 
 ## GCP H100 clusters
 

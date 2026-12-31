@@ -1,0 +1,33 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+
+# A claim with devices.config and no devices.requests, whose driver is
+# rewritten as in opaque-config-driver-equals-label-value.
+jobSpec: '{"workload":{"trainJob":{"runtimeRef":{"name":"nccl-all-reduce-runtime"}}}}'
+dependencies:
+- apiVersion: resource.k8s.io/v1
+  kind: ResourceClaimTemplate
+  metadata:
+    name: nccl-all-reduce-rdma
+    labels: {app: dra.net}
+  spec:
+    spec:
+      devices:
+        config:
+        - opaque: {driver: dra.net, parameters: {mtu: 9000}}
+- apiVersion: trainer.kubeflow.org/v1alpha1
+  kind: TrainingRuntime
+  metadata:
+    name: nccl-all-reduce-runtime
+    labels: {app: dra.net}
+  spec:
+    template:
+      spec:
+        replicatedJobs:
+        - name: node
+          template:
+            spec:
+              template:
+                spec:
+                  resourceClaims:
+                  - {name: rdma, resourceClaimTemplateName: nccl-all-reduce-rdma}

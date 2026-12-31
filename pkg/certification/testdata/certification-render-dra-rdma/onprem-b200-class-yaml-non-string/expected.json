@@ -1,0 +1,127 @@
+{
+  "workflows": [
+    {
+      "workflow": "dra-b200-yaml-communicati-2c759",
+      "appliedOverrides": [
+        "15 gpuArchitecture=in [b200,b300], platform=onprem",
+        "19 platform=onprem"
+      ],
+      "dependencies": [
+        "TrainingRuntime/nccl-loopback-runtime",
+        "ResourceClaimTemplate/nccl-loopback-rdma"
+      ],
+      "claimTemplates": [
+        {
+          "name": "nccl-loopback-rdma",
+          "request": "rdma",
+          "deviceClassName": "yes",
+          "count": 2,
+          "selectors": []
+        }
+      ],
+      "replicatedJobs": [
+        {
+          "dependency": "nccl-loopback-runtime",
+          "replicatedJob": "node",
+          "resourceClaims": [
+            "rdma=nccl-loopback-rdma"
+          ],
+          "containers": [
+            {
+              "name": "node",
+              "resources": [
+                "limits/nvidia.com/gpu=8",
+                "requests/nvidia.com/gpu=8"
+              ],
+              "claims": [
+                "rdma"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "workflow": "dra-b200-yaml-communicati-15bff",
+      "appliedOverrides": [
+        "15 gpuArchitecture=in [b200,b300], platform=onprem",
+        "19 platform=onprem"
+      ],
+      "dependencies": [
+        "TrainingRuntime/nccl-loopback-runtime",
+        "ResourceClaimTemplate/nccl-loopback-rdma"
+      ],
+      "claimTemplates": [
+        {
+          "name": "nccl-loopback-rdma",
+          "request": "rdma",
+          "deviceClassName": "1234",
+          "count": 2,
+          "selectors": []
+        }
+      ],
+      "replicatedJobs": [
+        {
+          "dependency": "nccl-loopback-runtime",
+          "replicatedJob": "node",
+          "resourceClaims": [
+            "rdma=nccl-loopback-rdma"
+          ],
+          "containers": [
+            {
+              "name": "node",
+              "resources": [
+                "limits/nvidia.com/gpu=8",
+                "requests/nvidia.com/gpu=8"
+              ],
+              "claims": [
+                "rdma"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "workflow": "dra-b200-yaml-communicati-bfe95",
+      "appliedOverrides": [
+        "15 gpuArchitecture=in [b200,b300], platform=onprem",
+        "19 platform=onprem"
+      ],
+      "dependencies": [
+        "TrainingRuntime/nccl-loopback-runtime",
+        "ResourceClaimTemplate/nccl-loopback-rdma"
+      ],
+      "claimTemplates": [
+        {
+          "name": "nccl-loopback-rdma",
+          "request": "rdma",
+          "deviceClassName": "null",
+          "count": 2,
+          "selectors": []
+        }
+      ],
+      "replicatedJobs": [
+        {
+          "dependency": "nccl-loopback-runtime",
+          "replicatedJob": "node",
+          "resourceClaims": [
+            "rdma=nccl-loopback-rdma"
+          ],
+          "containers": [
+            {
+              "name": "node",
+              "resources": [
+                "limits/nvidia.com/gpu=8",
+                "requests/nvidia.com/gpu=8"
+              ],
+              "claims": [
+                "rdma"
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,37 @@
+{
+  "crossReferences": [
+    "rdma"
+  ],
+  "copies": {
+    "ConfigMap/config-89129-job": {},
+    "ResourceClaimTemplate/nccl-all-reduce-rdma-89129-job": {
+      "config": [
+        {
+          "opaque": {
+            "driver": "dra.net",
+            "parameters": {
+              "config": {
+                "names": [
+                  "config-89129-job"
+                ]
+              },
+              "mtu": 9000
+            }
+          },
+          "requests": [
+            "rdma-89129-job"
+          ]
+        }
+      ],
+      "requests": [
+        {
+          "exactly": {
+            "deviceClassName": "rdma"
+          },
+          "name": "rdma-89129-job"
+        }
+      ]
+    },
+    "TrainingRuntime/nccl-all-reduce-runtime-89129-job": {}
+  }
+}

@@ -1,0 +1,31 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+
+# DeviceClass names that pass the DNS subdomain pattern but that YAML reads
+# as something other than a string when written bare: a boolean ("yes"), an
+# integer ("1234") and null ("null"). The template quotes the class, so each
+# claim carries the name exactly as written; bare, the API server would refuse
+# the per-job ResourceClaimTemplate and the Workflow would retry it forever.
+apiVersion: nvcre.nvidia.com/v1alpha1
+kind: Certification
+metadata:
+  name: dra-b200-yaml
+spec:
+  target:
+    nodeSelector:
+      nvidia.com/gpu.product: NVIDIA-B200
+  nodesPerJob: 2
+  mlnxPerNode: 2
+  categories:
+    - domain: communication
+      variant: nccl-loopback
+      options:
+        rdmaDeviceClassName: "yes"
+    - domain: communication
+      variant: nccl-loopback
+      options:
+        rdmaDeviceClassName: "1234"
+    - domain: communication
+      variant: nccl-loopback
+      options:
+        rdmaDeviceClassName: "null"

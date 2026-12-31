@@ -1,0 +1,23 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+
+# The reverse: a class with a selector at the spec level, and categories
+# that pick another wiring. nicResourceName and networkAttachments each drop
+# the inherited class and its selector.
+platform: onprem
+gpuArchitecture: b200
+certification:
+  metadata:
+    name: c4
+  spec:
+    rdmaDeviceClassName: dranet-rdma
+    rdmaDeviceSelector: device.attributes["dra.net"].rdma == true
+    categories:
+    - domain: communication
+      variant: nccl-all-reduce
+      options: {nicResourceName: rdma/ib}
+    - domain: communication
+      variant: nccl-all-gather
+      options:
+        networkAttachments:
+        - {network: nvcre/r0, resourceName: nvidia.com/r0}

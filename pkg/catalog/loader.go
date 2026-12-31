@@ -188,6 +188,15 @@ type TemplateData struct {
 	// Templates use: {{- if eq .RDMADeviceAccess "hostPath" }}
 	RDMADeviceAccess string
 
+	// RDMADeviceClassName is the DRA DeviceClass of the on-prem RDMA claim
+	// (ADR-113). Empty renders no claim.
+	// Templates use: {{- if and .RDMADeviceClassName (gt (int .MlnxPerNode) 0) }}
+	RDMADeviceClassName string
+
+	// RDMADeviceSelector is that claim's CEL selector, as the user wrote it.
+	// Templates quote it: {{ printf "%q" .RDMADeviceSelector }}
+	RDMADeviceSelector string
+
 	// HasNetworkAttachments is true when the options list networkAttachments
 	// explicitly. Fragments that render a default NIC wiring the list
 	// replaces wrap it in {{- if not .HasNetworkAttachments }}.
@@ -604,6 +613,8 @@ func buildTemplateData(config BuildConfig, configArch, variant string, meta entr
 		Fabric:                     config.Fabric,
 		EFAPerNode:                 max(config.EFAPerNode, 1),
 		RDMADeviceAccess:           config.RDMADeviceAccess,
+		RDMADeviceClassName:        config.RDMADeviceClassName,
+		RDMADeviceSelector:         config.RDMADeviceSelector,
 		HasNetworkAttachments:      len(config.NetworkAttachments) > 0,
 		OCISecondaryNetwork:        config.OCISecondaryNetwork,
 		GKETCPXONetworks:           config.GKETCPXONetworks,

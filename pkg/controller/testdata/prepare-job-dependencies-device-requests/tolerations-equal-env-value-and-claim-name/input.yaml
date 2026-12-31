@@ -1,0 +1,40 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+
+# Tolerations describe taints on devices. The value "true" equals an env value
+# of the worker and is not a cross-reference, so both keep it. "rdma" is
+# renamed as the claim name; the toleration's key and value must be put back.
+jobSpec: '{"workload":{"trainJob":{"runtimeRef":{"name":"nccl-all-reduce-runtime"}}}}'
+showReplicatedJobs: true
+dependencies:
+- apiVersion: resource.k8s.io/v1
+  kind: ResourceClaimTemplate
+  metadata: {name: nccl-all-reduce-rdma}
+  spec:
+    spec:
+      devices:
+        requests:
+        - name: rdma
+          exactly:
+            deviceClassName: dranet-rdma
+            tolerations:
+            - {key: example.com/maintenance, value: "true", effect: NoSchedule}
+            - {key: rdma, operator: Equal, value: rdma}
+- apiVersion: trainer.kubeflow.org/v1alpha1
+  kind: TrainingRuntime
+  metadata: {name: nccl-all-reduce-runtime}
+  spec:
+    template:
+      spec:
+        replicatedJobs:
+        - name: node
+          template:
+            spec:
+              template:
+                spec:
+                  resourceClaims:
+                  - {name: rdma, resourceClaimTemplateName: nccl-all-reduce-rdma}
+                  containers:
+                  - name: node
+                    env:
+                    - {name: NVIDIA_DISABLE_REQUIRE, value: "true"}

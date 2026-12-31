@@ -1,0 +1,32 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+
+# The --dry-run path on on-prem B200 nodes that advertise rdma/ib at the
+# default count of 8, a single candidate NIC detection would inject as the
+# spec-level nicResourceName. A spec-level class owns the NIC wiring, so
+# detection is skipped: the worker gets the claim and no rdma/ib request.
+platform: onprem
+dryRun: true
+nodes:
+  - metadata:
+      name: b200-0
+      labels:
+        nvidia.com/gpu.present: "true"
+        nvidia.com/gpu.product: NVIDIA-B200
+    spec:
+      providerID: ""
+    status:
+      allocatable:
+        nvidia.com/gpu: "8"
+        rdma/ib: "8"
+  - metadata:
+      name: b200-1
+      labels:
+        nvidia.com/gpu.present: "true"
+        nvidia.com/gpu.product: NVIDIA-B200
+    spec:
+      providerID: ""
+    status:
+      allocatable:
+        nvidia.com/gpu: "8"
+        rdma/ib: "8"

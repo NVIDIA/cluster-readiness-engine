@@ -1,0 +1,52 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+
+# rdmaDeviceAccess: hostPath at the spec level and rdmaDeviceClassName in the
+# second category's options (ADR-113). Each options block is valid on its own,
+# so admission accepts the Certification; the two only meet on that
+# category's merged options. The controller checks every category's merged
+# options when it builds the first one, so the Certification fails with
+# reason WorkflowValidationFailed and a message naming the second category,
+# and no Workflow is created, not even the first category's. The render twin
+# is pkg/certification's rdma-device-class-merged-hostpath-spec.
+apiVersion: v1
+kind: Node
+metadata:
+  name: onprem-b200-hp-node-01
+  labels:
+    nvidia.com/gpu.present: "true"
+    nvidia.com/gpu.product: NVIDIA-B200
+    kubernetes.io/hostname: onprem-b200-hp-node-01
+status:
+  allocatable:
+    nvidia.com/gpu: "8"
+---
+apiVersion: v1
+kind: Node
+metadata:
+  name: onprem-b200-hp-node-02
+  labels:
+    nvidia.com/gpu.present: "true"
+    nvidia.com/gpu.product: NVIDIA-B200
+    kubernetes.io/hostname: onprem-b200-hp-node-02
+status:
+  allocatable:
+    nvidia.com/gpu: "8"
+---
+apiVersion: nvcre.nvidia.com/v1alpha1
+kind: Certification
+metadata:
+  name: dra-merged-hostpath
+  namespace: default
+spec:
+  target:
+    nodeSelector:
+      nvidia.com/gpu.product: NVIDIA-B200
+  rdmaDeviceAccess: hostPath
+  categories:
+    - domain: communication
+      variant: nccl-all-gather
+    - domain: communication
+      variant: nccl-all-reduce
+      options:
+        rdmaDeviceClassName: dranet-rdma

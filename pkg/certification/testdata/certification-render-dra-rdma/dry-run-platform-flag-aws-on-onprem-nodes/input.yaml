@@ -1,0 +1,18 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+
+# --platform aws on nodes detected as on-prem: the render uses aws for
+# override matching, so the check uses it too and refuses the class.
+platform: aws
+dryRun: true
+nodes:
+  - metadata:
+      name: b200-0
+      labels:
+        nvidia.com/gpu.present: "true"
+        nvidia.com/gpu.product: NVIDIA-B200
+    spec:
+      providerID: ""
+    status:
+      allocatable:
+        nvidia.com/gpu: "8"

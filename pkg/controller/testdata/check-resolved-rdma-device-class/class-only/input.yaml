@@ -1,0 +1,7 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+
+# A class alone, with a selector: nothing to report.
+options:
+  rdmaDeviceClassName: dranet-rdma
+  rdmaDeviceSelector: device.attributes["dra.net"].rdma == true

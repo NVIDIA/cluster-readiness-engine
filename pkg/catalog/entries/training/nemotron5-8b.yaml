@@ -704,3 +704,7 @@ overrides:
               value: ofi
             - name: ATTENTION_BACKEND
               value: auto
+# --- On-prem RDMA NICs from a DRA DeviceClass (rdmaDeviceClassName; ADR-113) ---
+# Renders nothing unless the option is set. Last in the list so the recorded
+# index of every existing override stays where it is.
+{{ lib "overrides/dra-rdma.yaml" . }}

@@ -1,0 +1,3 @@
+{
+  "error": "rdmaDeviceClassName is set for communication/nccl-all-reduce, but the target platform is \"forge\"; NVCRE renders the DRA RDMA claim only on on-prem targets. Remove rdmaDeviceClassName to use the platform's own NIC wiring"
+}

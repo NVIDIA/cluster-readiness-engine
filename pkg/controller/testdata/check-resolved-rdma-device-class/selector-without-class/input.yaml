@@ -1,0 +1,6 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+
+# Defensive: a selector without a class.
+options:
+  rdmaDeviceSelector: device.attributes["dra.net"].rdma == true

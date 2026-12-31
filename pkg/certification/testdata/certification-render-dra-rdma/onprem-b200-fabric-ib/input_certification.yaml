@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+
+# spec.fabric: ib beside a class (ADR-113 Decision 7). On-prem has no fabric
+# default, so ADR-110 takes the value as given and records it (the
+# detected-fabric annotation), and no on-prem override matches on when.fabric:
+# the claim is the same as without the field.
+apiVersion: nvcre.nvidia.com/v1alpha1
+kind: Certification
+metadata:
+  name: dra-b200-ib
+spec:
+  target:
+    nodeSelector:
+      nvidia.com/gpu.product: NVIDIA-B200
+  nodesPerJob: 2
+  rdmaDeviceClassName: dranet-rdma
+  fabric: ib
+  mlnxPerNode: 2
+  categories:
+    - domain: communication
+      variant: nccl-all-reduce

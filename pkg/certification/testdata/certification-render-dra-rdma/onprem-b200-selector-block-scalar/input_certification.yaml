@@ -1,0 +1,24 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+
+# A multi-line selector written as a block scalar, holding everything YAML
+# reads as syntax when it is not quoted: double quotes, backslashes, ": ",
+# " #" and a newline. The claim must carry it byte for byte, which only holds
+# because the fragment quotes it as one double-quoted scalar.
+apiVersion: nvcre.nvidia.com/v1alpha1
+kind: Certification
+metadata:
+  name: dra-b200-sel
+spec:
+  target:
+    nodeSelector:
+      nvidia.com/gpu.product: NVIDIA-B200
+  nodesPerJob: 2
+  rdmaDeviceClassName: dranet-rdma
+  mlnxPerNode: 2
+  rdmaDeviceSelector: |-
+    device.attributes["dra.net"].ifName.matches("^ib\\d+$") ||
+      device.attributes["dra.net"].?ifName.orValue("rail: 1 #a") == "rail: 1 #a" ? false : device.attributes["dra.net"].?ifName.orValue("").startsWith("gpu")
+  categories:
+    - domain: communication
+      variant: nccl-all-reduce

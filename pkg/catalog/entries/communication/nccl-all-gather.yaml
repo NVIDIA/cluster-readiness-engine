@@ -812,3 +812,7 @@ overrides:
 {{ lib "nccl/aws-gb300-efa-env.yaml" . | toMpiArgs | indent 12 }}
             - /opt/nccl-tests/build/all_gather_perf
 {{ lib "nccl/nccl-perf-args.yaml" . | indent 12 }}
+# --- On-prem RDMA NICs from a DRA DeviceClass (rdmaDeviceClassName; ADR-113) ---
+# Renders nothing unless the option is set. Last in the list so the recorded
+# index of every existing override stays where it is.
+{{ lib "overrides/dra-rdma.yaml" . }}

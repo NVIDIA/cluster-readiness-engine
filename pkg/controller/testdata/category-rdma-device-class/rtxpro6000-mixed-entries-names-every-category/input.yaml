@@ -1,0 +1,17 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+
+# On RTX PRO 6000, whose mlnxPerNode default is 0, a spec-level class over an
+# entry that renders no claim (dcgm-level4) and one that does. A spec-level
+# class reaches every category, so the count check fails and names both: the
+# checks apply to every category that resolves a class, claim or not.
+platform: onprem
+gpuArchitecture: rtxpro6000
+certification:
+  metadata:
+    name: c4
+  spec:
+    rdmaDeviceClassName: dranet-rdma
+    categories:
+    - {domain: diagnostics, variant: dcgm-level4}
+    - {domain: communication, variant: nccl-all-reduce}

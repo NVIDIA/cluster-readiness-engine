@@ -1,0 +1,18 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+
+# Wait for the Job to run, which is after the per-job copies exist, then read
+# the copies as the API server stored them.
+waitFor:
+  kind: Workflow
+  name: onprem-b2-rdmacls-communi-65dfe
+  namespace: default
+  condition: InProgress
+  reason: JobRunning
+collect:
+  - kind: ResourceClaimTemplate
+    name: nccl-all-reduce-rdma-65dfe-job
+    namespace: default
+  - kind: TrainingRuntime
+    name: nccl-all-reduce-runtime-65dfe-job
+    namespace: default

@@ -123,6 +123,13 @@ const (
 	// back to the detected fabric. No Workflow is created.
 	ReasonFabricValidationFailed = "FabricValidationFailed"
 
+	// ReasonRDMADeviceClassValidationFailed marks a Certification failed
+	// because a category sets rdmaDeviceClassName where the catalog cannot
+	// render a usable claim: a target that is not on-prem, mlnxPerNode
+	// resolving to 0, or a selector over the API server's byte limit
+	// (ADR-113). No Workflow is created.
+	ReasonRDMADeviceClassValidationFailed = "RDMADeviceClassValidationFailed"
+
 	// ReasonFabricDetection is the Normal event the Certification and
 	// WorkloadRun reconcilers emit when AWS GB300 fabric detection found
 	// conflicting or partial signals and rendered the default fabric

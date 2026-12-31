@@ -1,0 +1,66 @@
+{
+  "Certification/dra-merged-hostpath": {
+    "kind": "Certification",
+    "apiVersion": "nvcre.nvidia.com/v1alpha1",
+    "metadata": {
+      "name": "dra-merged-hostpath",
+      "namespace": "default",
+      "finalizers": [
+        "nvcre.nvidia.com/certification-finalizer"
+      ]
+    },
+    "spec": {
+      "target": {
+        "nodeSelector": {
+          "nvidia.com/gpu.product": "NVIDIA-B200"
+        }
+      },
+      "categories": [
+        {
+          "domain": "communication",
+          "variant": "nccl-all-gather"
+        },
+        {
+          "domain": "communication",
+          "variant": "nccl-all-reduce",
+          "options": {
+            "rdmaDeviceClassName": "dranet-rdma"
+          }
+        }
+      ],
+      "rdmaDeviceAccess": "hostPath"
+    },
+    "status": {
+      "conditions": [
+        {
+          "type": "InProgress",
+          "status": "False",
+          "observedGeneration": 1,
+          "lastTransitionTime": null,
+          "reason": "NotApplicable",
+          "message": ""
+        },
+        {
+          "type": "Succeeded",
+          "status": "False",
+          "observedGeneration": 1,
+          "lastTransitionTime": null,
+          "reason": "NotApplicable",
+          "message": ""
+        },
+        {
+          "type": "Failed",
+          "status": "True",
+          "observedGeneration": 1,
+          "lastTransitionTime": null,
+          "reason": "WorkflowValidationFailed",
+          "message": "communication/nccl-all-reduce: rdmaDeviceClassName cannot be combined with rdmaDeviceAccess: hostPath, including when one is set at the spec level and the other in the category's options; set each of them only in the categories that use it"
+        }
+      ]
+    }
+  },
+  "expectAbsent": {
+    "Workflow/dra-merged-hostpath-commu-3ca9c": "notCreated",
+    "Workflow/dra-merged-hostpath-commu-b313c": "notCreated"
+  }
+}

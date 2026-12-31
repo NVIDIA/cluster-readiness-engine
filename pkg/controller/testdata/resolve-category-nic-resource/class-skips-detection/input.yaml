@@ -1,0 +1,18 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+
+# Exactly one candidate qualifies on every node, so detection would pick
+# rdma/ib. rdmaDeviceClassName owns the NIC wiring, so detection is skipped:
+# no name and no NICResourceDetection event.
+platform: onprem
+gpuArchitecture: b200
+mlnxPerNode: 8
+options:
+  rdmaDeviceClassName: dranet-rdma
+nodes:
+  - name: node-01
+    allocatable:
+      rdma/ib: "8"
+  - name: node-02
+    allocatable:
+      rdma/ib: "8"

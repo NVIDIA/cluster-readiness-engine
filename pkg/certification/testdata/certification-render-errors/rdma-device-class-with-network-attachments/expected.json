@@ -1,0 +1,3 @@
+{
+  "error": "certification test-cert: category communication/nccl-all-reduce: rdmaDeviceClassName and networkAttachments are mutually exclusive"
+}

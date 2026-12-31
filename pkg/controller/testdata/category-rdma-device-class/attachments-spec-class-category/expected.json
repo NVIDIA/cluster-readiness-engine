@@ -1,0 +1,18 @@
+{
+  "platform": "onprem",
+  "gpuArchitecture": "b200",
+  "categories": [
+    {
+      "category": "communication/nccl-all-reduce",
+      "workflow": "c4-communication-nccl-all-c2ec4",
+      "networkAttachments": [
+        "nvcre/r0=nvidia.com/r0"
+      ]
+    },
+    {
+      "category": "communication/nccl-all-reduce",
+      "workflow": "c4-communication-nccl-all-43c02",
+      "rdmaDeviceClassName": "dranet-rdma"
+    }
+  ]
+}

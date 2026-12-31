@@ -1,0 +1,21 @@
+{
+  "crossReferences": [
+    "rdma"
+  ],
+  "copies": {
+    "ResourceClaimTemplate/nccl-all-reduce-rdma-89129-job": {
+      "requests": [
+        {
+          "firstAvailable": [
+            {
+              "deviceClassName": "rdma",
+              "name": "ib"
+            }
+          ],
+          "name": "rdma-89129-job"
+        }
+      ]
+    },
+    "TrainingRuntime/nccl-all-reduce-runtime-89129-job": {}
+  }
+}

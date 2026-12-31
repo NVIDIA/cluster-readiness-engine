@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+
+# The reverse: the class at the spec level and hostPath in one category,
+# which fails; a category that sets nicResourceName drops the inherited
+# class and may use hostPath.
+platform: onprem
+gpuArchitecture: b200
+certification:
+  metadata:
+    name: c4
+  spec:
+    rdmaDeviceClassName: dranet-rdma
+    categories:
+    - domain: communication
+      variant: nccl-all-reduce
+      options: {rdmaDeviceAccess: hostPath}
+    - domain: communication
+      variant: nccl-all-gather
+      options:
+        rdmaDeviceAccess: hostPath
+        nicResourceName: rdma/ib

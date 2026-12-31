@@ -69,6 +69,12 @@ var ReservedLauncherEnvNames = []string{
 // the order they are reported in validation errors.
 var ValidRDMADeviceAccessValues = []string{RDMADeviceAccessHostPath, RDMADeviceAccessDevicePlugin}
 
+// MaxRDMADeviceSelectorLength is the API server's limit, in bytes, on a device
+// selector's CEL expression (CELSelectorExpressionMaxLength in
+// k8s.io/api/resource/v1). The CRD's MaxLength counts characters, so the
+// controller and nvcrectl also check the byte length against it.
+const MaxRDMADeviceSelectorLength = 10240
+
 // WorkflowReference references a Workflow resource created by the Certification.
 type WorkflowReference struct {
 	// name is the name of the Workflow resource.
@@ -196,6 +202,10 @@ type CategoryResources struct {
 // (or auto-select for nodesPerJob).
 // +kubebuilder:validation:XValidation:rule="!has(self.networkAttachments) || !has(self.nicResourceName)",message="networkAttachments and nicResourceName are mutually exclusive"
 // +kubebuilder:validation:XValidation:rule="!has(self.networkAttachments) || !has(self.rdmaDeviceAccess) || self.rdmaDeviceAccess != 'hostPath'",message="networkAttachments cannot be combined with rdmaDeviceAccess: hostPath"
+// +kubebuilder:validation:XValidation:rule="!has(self.rdmaDeviceClassName) || !has(self.nicResourceName)",message="rdmaDeviceClassName and nicResourceName are mutually exclusive"
+// +kubebuilder:validation:XValidation:rule="!has(self.rdmaDeviceClassName) || !has(self.networkAttachments)",message="rdmaDeviceClassName and networkAttachments are mutually exclusive"
+// +kubebuilder:validation:XValidation:rule="!has(self.rdmaDeviceClassName) || !has(self.rdmaDeviceAccess) || self.rdmaDeviceAccess != 'hostPath'",message="rdmaDeviceClassName cannot be combined with rdmaDeviceAccess: hostPath"
+// +kubebuilder:validation:XValidation:rule="!has(self.rdmaDeviceSelector) || has(self.rdmaDeviceClassName)",message="rdmaDeviceSelector requires rdmaDeviceClassName"
 type CategoryOptions struct {
 	// nodesPerJob is the number of nodes per job for multi-node workloads.
 	//
@@ -295,6 +305,8 @@ type CategoryOptions struct {
 	// Azure, Forge and TogetherAI the resource nicResourceName names), and on
 	// OCI it also drops the k8s.v1.cni.cncf.io/networks annotation that
 	// attaches the detected RDMA network.
+	// It also sizes the rdmaDeviceClassName claim, where it must resolve
+	// above 0.
 	// +optional
 	// +kubebuilder:validation:Minimum=0
 	MlnxPerNode *int32 `json:"mlnxPerNode,omitempty"`
@@ -381,6 +393,44 @@ type CategoryOptions struct {
 	// +optional
 	// +kubebuilder:validation:Enum=hostPath;devicePlugin
 	RDMADeviceAccess string `json:"rdmaDeviceAccess,omitempty"`
+
+	// rdmaDeviceClassName requests the workers' RDMA NICs as a DRA claim on
+	// this DeviceClass, for clusters that hand out NICs with a DRA driver such
+	// as DraNet (dra.net) instead of a device plugin (ADR-113). On on-prem
+	// targets, the entries whose traffic crosses a NIC (the NCCL collectives,
+	// nccl-loopback and the Nemotron training entries) render a
+	// ResourceClaimTemplate for mlnxPerNode devices of the class and attach it
+	// to the worker container. On any other platform, or where mlnxPerNode
+	// resolves to 0, the Certification fails with
+	// RDMADeviceClassValidationFailed before any Workflow is created. A
+	// spec-level class is checked in every category, so set it per category
+	// when only some categories should claim NICs.
+	//
+	// It is mutually exclusive with nicResourceName, networkAttachments and
+	// rdmaDeviceAccess: hostPath, and skips NIC resource auto-detection. A
+	// per-category class replaces a spec-level nicResourceName or
+	// networkAttachments, and the reverse; a hostPath and a class on different
+	// levels fail the Certification (WorkflowValidationFailed). NVCRE does not
+	// read the DeviceClass, so a class the cluster does not define leaves the
+	// pods Pending.
+	// +optional
+	// +kubebuilder:validation:MaxLength=253
+	// +kubebuilder:validation:Pattern=`^[a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*$`
+	RDMADeviceClassName *string `json:"rdmaDeviceClassName,omitempty"`
+
+	// rdmaDeviceSelector narrows the rdmaDeviceClassName claim with a CEL
+	// expression, placed verbatim in the request's selectors[].cel.expression,
+	// for example device.attributes["dra.net"].rdmaDevice == "mlx5_0" to claim
+	// one port. Requires rdmaDeviceClassName. NVCRE does not compile it: the
+	// API server refuses a ResourceClaimTemplate whose expression does not
+	// compile and the Workflow keeps retrying, so check a new expression with
+	// nvcrectl certification render --dry-run. The API server accepts at most
+	// 10240 bytes, which the CRD can only bound in characters; the controller
+	// and nvcrectl refuse a longer expression (RDMADeviceClassValidationFailed).
+	// +optional
+	// +kubebuilder:validation:MinLength=1
+	// +kubebuilder:validation:MaxLength=10240
+	RDMADeviceSelector *string `json:"rdmaDeviceSelector,omitempty"`
 
 	// resources overrides the CPU and memory resources of training workload
 	// containers. Training entries default to DGX-class sizing (limits:

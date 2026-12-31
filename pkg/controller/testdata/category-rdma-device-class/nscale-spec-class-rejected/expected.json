@@ -1,0 +1,23 @@
+{
+  "platform": "nscale",
+  "gpuArchitecture": "b200",
+  "error": "rdmaDeviceClassName is set for communication/nccl-all-reduce, training/nemotron5-8b, but the target platform is \"nscale\"; NVCRE renders the DRA RDMA claim only on on-prem targets. Remove rdmaDeviceClassName to use the platform's own NIC wiring",
+  "reason": "RDMADeviceClassValidationFailed",
+  "categories": [
+    {
+      "category": "communication/nccl-all-reduce",
+      "workflow": "c4-communication-nccl-all-c2ec4",
+      "rdmaDeviceClassName": "dranet-rdma"
+    },
+    {
+      "category": "communication/nccl-all-reduce",
+      "workflow": "c4-communication-nccl-all-c2ec4",
+      "rdmaDeviceClassName": "dranet-rdma"
+    },
+    {
+      "category": "training/nemotron5-8b",
+      "workflow": "c4-training-nemotron5-8b",
+      "rdmaDeviceClassName": "dranet-rdma"
+    }
+  ]
+}

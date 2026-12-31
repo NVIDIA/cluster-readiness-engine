@@ -1,0 +1,26 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+
+# On-prem GB200: the rdma claim merges beside the ComputeDomain claim the
+# GB200/GB300 block renders (compute-domain-channel on the MPI entries,
+# compute-domain on the torch training entry), under its own name, on both
+# the pod and the worker container. GB300 and Vera Rubin NVL72 match the same
+# ComputeDomain and on-prem NVL72 blocks.
+apiVersion: nvcre.nvidia.com/v1alpha1
+kind: Certification
+metadata:
+  name: dra-gb200
+spec:
+  target:
+    nodeSelector:
+      nvidia.com/gpu.product: NVIDIA-GB200
+  nodesPerJob: 2
+  rdmaDeviceClassName: dranet-rdma
+  rdmaDeviceSelector: device.attributes["dra.net"].rdma == true
+  categories:
+    - domain: communication
+      variant: nccl-all-reduce
+    - domain: training
+      variant: nemotron5-8b
+      options:
+        maxSteps: 10

@@ -1,0 +1,120 @@
+{
+  "workflows": [
+    {
+      "workflow": "dra-b200-communication-nc-de163",
+      "appliedOverrides": [
+        "17 gpuArchitecture=in [b200,b300], platform=onprem",
+        "24 platform=onprem"
+      ],
+      "dependencies": [
+        "TrainingRuntime/nccl-all-gather-runtime",
+        "ResourceClaimTemplate/nccl-all-gather-rdma"
+      ],
+      "claimTemplates": [
+        {
+          "name": "nccl-all-gather-rdma",
+          "request": "rdma",
+          "deviceClassName": "dranet-rdma",
+          "count": 2,
+          "selectors": [
+            "device.attributes[\"dra.net\"].?ifName.orValue(\"ib\").startsWith(\"ib\")"
+          ]
+        }
+      ],
+      "replicatedJobs": [
+        {
+          "dependency": "nccl-all-gather-runtime",
+          "replicatedJob": "node",
+          "resourceClaims": [
+            "rdma=nccl-all-gather-rdma"
+          ],
+          "containers": [
+            {
+              "name": "node",
+              "resources": [
+                "limits/nvidia.com/gpu=8",
+                "requests/nvidia.com/gpu=8"
+              ],
+              "claims": [
+                "rdma"
+              ]
+            }
+          ]
+        },
+        {
+          "dependency": "nccl-all-gather-runtime",
+          "replicatedJob": "launcher",
+          "resourceClaims": [],
+          "containers": [
+            {
+              "name": "node",
+              "resources": [
+                "limits/cpu=2",
+                "limits/memory=1Gi"
+              ],
+              "claims": []
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "workflow": "dra-b200-communication-nc-51666",
+      "appliedOverrides": [
+        "17 gpuArchitecture=in [b200,b300], platform=onprem",
+        "24 platform=onprem"
+      ],
+      "dependencies": [
+        "TrainingRuntime/nccl-alltoall-runtime",
+        "ResourceClaimTemplate/nccl-alltoall-rdma"
+      ],
+      "claimTemplates": [
+        {
+          "name": "nccl-alltoall-rdma",
+          "request": "rdma",
+          "deviceClassName": "dranet-rdma",
+          "count": 2,
+          "selectors": [
+            "device.attributes[\"dra.net\"].?ifName.orValue(\"ib\").startsWith(\"ib\")"
+          ]
+        }
+      ],
+      "replicatedJobs": [
+        {
+          "dependency": "nccl-alltoall-runtime",
+          "replicatedJob": "node",
+          "resourceClaims": [
+            "rdma=nccl-alltoall-rdma"
+          ],
+          "containers": [
+            {
+              "name": "node",
+              "resources": [
+                "limits/nvidia.com/gpu=8",
+                "requests/nvidia.com/gpu=8"
+              ],
+              "claims": [
+                "rdma"
+              ]
+            }
+          ]
+        },
+        {
+          "dependency": "nccl-alltoall-runtime",
+          "replicatedJob": "launcher",
+          "resourceClaims": [],
+          "containers": [
+            {
+              "name": "node",
+              "resources": [
+                "limits/cpu=2",
+                "limits/memory=1Gi"
+              ],
+              "claims": []
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

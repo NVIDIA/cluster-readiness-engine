@@ -1,0 +1,56 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+
+# On-prem x86 HGX B200 whose NICs come from DraNet (ADR-113): the Certification
+# names the DeviceClass, a selector that keeps the RoCE storage NICs out, and
+# two NICs per node. The nodes also advertise rdma/ib at the requested count,
+# which NIC detection would pick on its own (ADR-075); rdmaDeviceClassName
+# skips detection, so the Workflow's runtime carries the rdma claim and its
+# ResourceClaimTemplate and no rdma/ib request, and no NICResourceDetection
+# event is emitted.
+apiVersion: v1
+kind: Node
+metadata:
+  name: onprem-b200-dra-node-01
+  labels:
+    nvidia.com/gpu.present: "true"
+    nvidia.com/gpu.product: NVIDIA-B200
+    kubernetes.io/hostname: onprem-b200-dra-node-01
+    kubernetes.io/arch: amd64
+status:
+  allocatable:
+    nvidia.com/gpu: "8"
+    rdma/ib: "8"
+---
+apiVersion: v1
+kind: Node
+metadata:
+  name: onprem-b200-dra-node-02
+  labels:
+    nvidia.com/gpu.present: "true"
+    nvidia.com/gpu.product: NVIDIA-B200
+    kubernetes.io/hostname: onprem-b200-dra-node-02
+    kubernetes.io/arch: amd64
+status:
+  allocatable:
+    nvidia.com/gpu: "8"
+    rdma/ib: "8"
+---
+apiVersion: nvcre.nvidia.com/v1alpha1
+kind: Certification
+metadata:
+  name: onprem-b2-dra
+  namespace: default
+spec:
+  target:
+    nodeSelector:
+      nvidia.com/gpu.product: NVIDIA-B200
+  rdmaDeviceClassName: dranet-rdma
+  rdmaDeviceSelector: device.attributes["dra.net"].?ifName.orValue("ib").startsWith("ib")
+  mlnxPerNode: 2
+  env:
+    - name: NCCL_SOCKET_IFNAME
+      value: eth0
+  categories:
+    - domain: communication
+      variant: nccl-all-reduce

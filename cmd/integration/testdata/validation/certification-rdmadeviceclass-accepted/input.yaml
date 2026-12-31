@@ -1,0 +1,23 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+
+# A DeviceClass name and a CEL selector pass at both levels the fields appear:
+# the spec level (embedded CategoryOptions) and per category (ADR-113). The
+# selector holds double quotes, as DraNet attribute paths do.
+apiVersion: nvcre.nvidia.com/v1alpha1
+kind: Certification
+metadata:
+  name: val-rdmaclass-accepted
+  namespace: default
+spec:
+  target:
+    nodeSelector:
+      nvidia.com/gpu.product: NVIDIA-B200
+  rdmaDeviceClassName: dranet-rdma
+  rdmaDeviceSelector: device.attributes["dra.net"].?ifName.orValue("ib").startsWith("ib")
+  categories:
+    - domain: communication
+      variant: nccl-all-reduce
+      options:
+        rdmaDeviceClassName: rdma.example.com
+        rdmaDeviceSelector: device.attributes["dra.net"].rdma == true

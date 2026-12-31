@@ -1,0 +1,29 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+
+# Control: only the device kinds keep their object keys. A job-scoped
+# ConfigMap named "settings" has a data key of the same name, which the
+# runtime's volume selects. Both are renamed, so the volume still finds the key.
+jobSpec: '{"workload":{"trainJob":{"runtimeRef":{"name":"nccl-all-reduce-runtime"}}}}'
+showReplicatedJobs: true
+rawDependencies:
+- '{"apiVersion":"v1","kind":"ConfigMap","metadata":{"name":"settings"},"data":{"settings":"mtu: 9000"}}'
+dependencies:
+- apiVersion: trainer.kubeflow.org/v1alpha1
+  kind: TrainingRuntime
+  metadata: {name: nccl-all-reduce-runtime}
+  spec:
+    template:
+      spec:
+        replicatedJobs:
+        - name: node
+          template:
+            spec:
+              template:
+                spec:
+                  volumes:
+                  - name: config
+                    configMap:
+                      name: settings
+                      items:
+                      - {key: settings, path: settings.yaml}

@@ -255,12 +255,13 @@ func (r *CertificationReconciler) initializeCategoryStatuses(ctx context.Context
 			}
 			return ctrl.Result{}, nil
 		}
-		// An explicit spec.fabric the target nodes cannot carry (ADR-110):
-		// terminal, since the spec is immutable, and no Workflow was created.
+		// An explicit spec.fabric the target nodes cannot carry (ADR-110), or
+		// an rdmaDeviceClassName the catalog cannot render (ADR-113): terminal,
+		// since the spec is immutable, and no Workflow was created.
 		// The Failed transition emits the Warning event with the same message.
-		if fvErr, ok := errors.AsType[*fabricValidationError](err); ok {
-			if statusErr := r.setCertificationFailed(ctx, certification, ReasonFabricValidationFailed, fvErr.Message); statusErr != nil {
-				log.Error(statusErr, "Failed to update Certification status after fabric validation failure")
+		if reason, message, ok := specValidationFailure(err); ok {
+			if statusErr := r.setCertificationFailed(ctx, certification, reason, message); statusErr != nil {
+				log.Error(statusErr, "Failed to update Certification status after spec validation failure", "reason", reason)
 				return ctrl.Result{}, statusErr
 			}
 			return ctrl.Result{}, nil
@@ -398,12 +399,13 @@ func (r *CertificationReconciler) processNextCategory(ctx context.Context, certi
 			}
 			return ctrl.Result{}, nil
 		}
-		// An explicit spec.fabric the target nodes cannot carry (ADR-110):
-		// terminal, since the spec is immutable, and no Workflow was created.
+		// An explicit spec.fabric the target nodes cannot carry (ADR-110), or
+		// an rdmaDeviceClassName the catalog cannot render (ADR-113): terminal,
+		// since the spec is immutable, and no Workflow was created.
 		// The Failed transition emits the Warning event with the same message.
-		if fvErr, ok := errors.AsType[*fabricValidationError](err); ok {
-			if statusErr := r.setCertificationFailed(ctx, certification, ReasonFabricValidationFailed, fvErr.Message); statusErr != nil {
-				log.Error(statusErr, "Failed to update Certification status after fabric validation failure")
+		if reason, message, ok := specValidationFailure(err); ok {
+			if statusErr := r.setCertificationFailed(ctx, certification, reason, message); statusErr != nil {
+				log.Error(statusErr, "Failed to update Certification status after spec validation failure", "reason", reason)
 				return ctrl.Result{}, statusErr
 			}
 			return ctrl.Result{}, nil
@@ -832,6 +834,11 @@ func (r *CertificationReconciler) prepareCategoryBuild(
 				" (nvidia.com/gpu.product label is required)",
 		)
 	}
+	// rdmaDeviceClassName (ADR-113) is checked for every category at once, so
+	// an option on a later category fails the run before any Workflow exists.
+	if err := CheckRDMADeviceClass(&certification.Spec, detectedPlatform, gpuArch); err != nil {
+		return categoryBuild{}, err
+	}
 
 	// --- 2. Resolve options + nodesPerJob ---
 	opts := ResolveOptions(&certification.Spec.CategoryOptions, category.Options)
@@ -865,17 +872,14 @@ func (r *CertificationReconciler) prepareCategoryBuild(
 	// arch-filtered set nodesPerJob resolution uses). Zero or multiple
 	// candidates means nothing is injected and a Normal event says why;
 	// detection never guesses (ADR-075).
-	// An explicit networkAttachments list owns the NIC wiring (issue #400),
-	// so detection is skipped rather than adding a second NIC request.
-	nicResourceName := ""
-	if len(opts.NetworkAttachments) == 0 {
-		nicDetected := resolveNICResourceName(
-			opts.NicResourceName, detectedPlatform, gpuArch, archNodes, mlnxPerNode)
-		nicResourceName = nicDetected.Name
-		if !preflight && nicDetected.Ran && nicResourceName == "" {
-			r.normalf(certification, ReasonNICResourceDetection,
-				"%s/%s: %s", category.Domain, category.Variant, nicDetectionMessage(nicDetected))
-		}
+	// An explicit networkAttachments list (issue #400) or rdmaDeviceClassName
+	// (ADR-113) owns the NIC wiring, so detection is skipped rather than
+	// adding a second NIC request.
+	nicDetected := resolveCategoryNICResourceName(&opts, detectedPlatform, gpuArch, archNodes, mlnxPerNode)
+	nicResourceName := nicDetected.Name
+	if !preflight && nicDetected.Ran && nicResourceName == "" {
+		r.normalf(certification, ReasonNICResourceDetection,
+			"%s/%s: %s", category.Domain, category.Variant, nicDetectionMessage(nicDetected))
 	}
 	capableNodes, err := dropUnderCapacityNodes(archNodes, category, gpusPerNode)
 	if err != nil {
@@ -943,6 +947,8 @@ func (r *CertificationReconciler) prepareCategoryBuild(
 		Fabric:                     fabric.Fabric,
 		EFAPerNode:                 fabric.EFAPerNode,
 		RDMADeviceAccess:           opts.RDMADeviceAccess,
+		RDMADeviceClassName:        derefString(opts.RDMADeviceClassName),
+		RDMADeviceSelector:         derefString(opts.RDMADeviceSelector),
 		NetworkAttachments:         opts.NetworkAttachments,
 		GKETCPXONetworks:           gkeNetworks.Names,
 		TCPXOPluginVersion:         tcpxoPlugin.Version,
@@ -1133,6 +1139,19 @@ func (r *CertificationReconciler) warnGCPH100DetectionFallbacks(
 	}
 }
 
+// specValidationFailure returns the Failed reason and message for a terminal
+// spec error found before any Workflow is created (ADR-110, ADR-113). ok is
+// false for any other error.
+func specValidationFailure(err error) (reason, message string, ok bool) {
+	if fvErr, isFabric := errors.AsType[*fabricValidationError](err); isFabric {
+		return ReasonFabricValidationFailed, fvErr.Message, true
+	}
+	if rdErr, isRDMA := errors.AsType[*rdmaDeviceClassError](err); isRDMA {
+		return ReasonRDMADeviceClassValidationFailed, rdErr.Message, true
+	}
+	return "", "", false
+}
+
 // retryableCreateError marks a createWorkflowForCategory failure that a later
 // reconcile can still get past: a live read that failed for its own reasons, or
 // a foreign holder that is already on its way out. Without it both callers send
@@ -1230,13 +1249,22 @@ func ResolveOptions(global *nvcrev1alpha1.CategoryOptions, override *nvcrev1alph
 	// options block. A category that sets either replaces whichever the spec
 	// level set, so a spec-level nicResourceName never leaks into a category
 	// that lists its attachments, or the reverse.
+	// rdmaDeviceClassName (ADR-113) follows the same rule against both, and
+	// its selector is replaced with it as a pair.
 	if override.NicResourceName != nil {
 		resolved.NicResourceName = override.NicResourceName
 		resolved.NetworkAttachments = nil
+		resolved.RDMADeviceClassName, resolved.RDMADeviceSelector = nil, nil
 	}
 	if override.NetworkAttachments != nil {
 		resolved.NetworkAttachments = override.NetworkAttachments
 		resolved.NicResourceName = nil
+		resolved.RDMADeviceClassName, resolved.RDMADeviceSelector = nil, nil
+	}
+	if override.RDMADeviceClassName != nil {
+		resolved.RDMADeviceClassName, resolved.RDMADeviceSelector = override.RDMADeviceClassName, override.RDMADeviceSelector
+		resolved.NicResourceName = nil
+		resolved.NetworkAttachments = nil
 	}
 	if override.RDMADeviceAccess != "" {
 		resolved.RDMADeviceAccess = override.RDMADeviceAccess
@@ -1793,6 +1821,11 @@ func categoryOptionsSuffix(opts *nvcrev1alpha1.CategoryOptions) string {
 	if opts.NicResourceName != nil {
 		parts = append(parts, nicResourceNameToken(*opts.NicResourceName))
 	}
+	// rdmaDeviceClassName replaces and is replaced by the two options above
+	// in ResolveOptions, so it gets a token too (ADR-113).
+	if opts.RDMADeviceClassName != nil {
+		parts = append(parts, rdmaDeviceClassToken(*opts.RDMADeviceClassName, opts.RDMADeviceSelector))
+	}
 	if len(parts) == 0 {
 		return ""
 	}
@@ -1924,6 +1957,14 @@ func (r *CertificationReconciler) handleDeletion(ctx context.Context, certificat
 func derefInt32(p *int32) int32 {
 	if p == nil {
 		return 0
+	}
+	return *p
+}
+
+// derefString returns the value pointed to by p, or "" if p is nil.
+func derefString(p *string) string {
+	if p == nil {
+		return ""
 	}
 	return *p
 }

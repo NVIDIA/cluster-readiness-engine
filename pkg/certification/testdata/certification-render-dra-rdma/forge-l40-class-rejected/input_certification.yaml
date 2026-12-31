@@ -1,0 +1,19 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+
+# Offline render without --platform reports the platform the synthetic node
+# detects. A Forge marker in the nodeSelector detects as forge, not onprem,
+# so a spec-level class is refused there too.
+apiVersion: nvcre.nvidia.com/v1alpha1
+kind: Certification
+metadata:
+  name: dra-forge
+spec:
+  target:
+    nodeSelector:
+      nvidia.com/gpu.product: NVIDIA-L40
+      nke.nvidia.com/site-name: site-a
+  rdmaDeviceClassName: dranet-rdma
+  categories:
+    - domain: communication
+      variant: nccl-all-reduce

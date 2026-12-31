@@ -1,0 +1,20 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+
+# Opt-in RDMA NICs through a DRA DeviceClass (rdmaDeviceClassName, optionally
+# narrowed by rdmaDeviceSelector; ADR-113). Renders nothing unless the class is
+# set, so every other render stays byte-identical. The count guard is a
+# defence: the controller and nvcrectl refuse a count of 0 first.
+#
+# On-prem on every GPU architecture, since how a cluster hands out NICs is a
+# property of the cluster. It adds no NCCL env and no tolerations (a toleration
+# list has no merge key and would replace the base one); the architecture's own
+# on-prem block, if any, decides those. Entries that never cross a NIC
+# (diagnostics/dcgm-level4, nccl-loopback-nvswitch) do not call it.
+{{- if and .RDMADeviceClassName (gt (int .MlnxPerNode) 0) }}
+- when:
+    platform:
+      equals: onprem
+  dependencies:
+{{ lib "deps/dra-rdma.yaml" . | indent 2 }}
+{{- end }}

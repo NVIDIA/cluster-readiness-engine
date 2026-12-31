@@ -1,0 +1,23 @@
+{
+  "platform": "onprem",
+  "gpuArchitecture": "b200",
+  "categories": [
+    {
+      "category": "communication/nccl-all-reduce",
+      "workflow": "c4-communication-nccl-all-c2ec4",
+      "rdmaDeviceClassName": "dranet-rdma",
+      "rdmaDeviceSelector": "device.attributes[\"dra.net\"].?ifName.orValue(\"ib\").startsWith(\"ib\")"
+    },
+    {
+      "category": "communication/nccl-all-reduce",
+      "workflow": "c4-communication-nccl-all-43c02",
+      "rdmaDeviceClassName": "dranet-rdma"
+    },
+    {
+      "category": "communication/nccl-all-reduce",
+      "workflow": "c4-communication-nccl-all-a648a",
+      "rdmaDeviceClassName": "dranet-rdma",
+      "rdmaDeviceSelector": "device.attributes[\"dra.net\"].rdma == true"
+    }
+  ]
+}

@@ -18,6 +18,7 @@ import (
 	"strings"
 	"syscall"
 	"time"
+	"unicode/utf8"
 
 	"github.com/NVIDIA/cluster-readiness-engine/pkg/kubeconfig"
 	"github.com/spf13/cobra"
@@ -25,6 +26,7 @@ import (
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	apimeta "k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/util/validation"
 	"k8s.io/apimachinery/pkg/watch"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/yaml"
@@ -331,6 +333,11 @@ func renderDryRun(
 	if platformFlag != "" {
 		renderPlatform = platformFlag
 	}
+	// Checked for the platform and architecture the render uses (ADR-113).
+	if err := controller.CheckRDMADeviceClass(&cert.Spec, renderPlatform,
+		cmp.Or(gpuArchOverride, catalog.GPUArchFromNodeSelector(cert.Spec.Target.NodeSelector))); err != nil {
+		return nil, err
+	}
 	return renderResolvedDetectingOCINetwork(
 		cert, renderPlatform, gpuArchOverride, gkeTCPXONetworks, tcpxoPluginVersion, &fabric,
 		func(workflows []nvcrev1alpha1.Workflow) error {
@@ -398,6 +405,11 @@ func resolveWorkflowsOffline(
 	cert *nvcrev1alpha1.Certification, workflows []nvcrev1alpha1.Workflow, platformFlag, gpuArchOverride string,
 ) error {
 	syntheticNodes := []corev1.Node{syntheticRenderNode(platformFlag, cert.Spec.Target.NodeSelector, gpuArchOverride)}
+	// Checked for the platform and architecture the render uses (ADR-113).
+	if err := controller.CheckRDMADeviceClass(&cert.Spec, controller.DetectPlatform(syntheticNodes),
+		cmp.Or(gpuArchOverride, catalog.GPUArchFromNodeSelector(cert.Spec.Target.NodeSelector))); err != nil {
+		return err
+	}
 	fabric, err := offlineRenderFabric(cert, platformFlag, gpuArchOverride)
 	if err != nil {
 		return err
@@ -473,9 +485,9 @@ func applyWorkflowTransforms(
 // controller re-resolves per category, so a per-category mlnxPerNode can
 // make a reconcile pick where this preview refused, or vice versa.
 func applyNICDetection(cert *nvcrev1alpha1.Certification, nodes []corev1.Node, platformFlag string) {
-	// An explicit networkAttachments list owns the NIC wiring, so there is
-	// nothing to detect.
-	if len(nodes) == 0 || len(cert.Spec.NetworkAttachments) > 0 {
+	// An explicit networkAttachments list or rdmaDeviceClassName owns the NIC
+	// wiring, so there is nothing to detect.
+	if len(nodes) == 0 || controller.OptionsOwnNICWiring(&cert.Spec.CategoryOptions) {
 		return
 	}
 	platformName := controller.DetectPlatform(nodes)
@@ -798,6 +810,9 @@ func renderCertificationTo(
 		if err := controller.CheckResolvedNetworkAttachments(&opts); err != nil {
 			return nil, fmt.Errorf("category %s/%s: %w", cat.Domain, cat.Variant, err)
 		}
+		if err := controller.CheckResolvedRDMADeviceClass(&opts); err != nil {
+			return nil, fmt.Errorf("category %s/%s: %w", cat.Domain, cat.Variant, err)
+		}
 
 		nd := catalog.GPUDefaults(gpuArch, platformName)
 		gpusPerNode := nd.GpusPerNode
@@ -852,6 +867,8 @@ func renderCertificationTo(
 			Fabric:                     fabric.Fabric,
 			EFAPerNode:                 fabric.EFAPerNode,
 			RDMADeviceAccess:           opts.RDMADeviceAccess,
+			RDMADeviceClassName:        derefStringPtr(opts.RDMADeviceClassName),
+			RDMADeviceSelector:         derefStringPtr(opts.RDMADeviceSelector),
 			NetworkAttachments:         opts.NetworkAttachments,
 			GKETCPXONetworks:           gkeTCPXONetworks,
 			TCPXOPluginVersion:         tcpxoPluginVersion,
@@ -933,6 +950,14 @@ func derefInt32Ptr(p *int32) int32 {
 	return *p
 }
 
+// derefStringPtr returns the value pointed to by p, or "" if p is nil.
+func derefStringPtr(p *string) string {
+	if p == nil {
+		return ""
+	}
+	return *p
+}
+
 // readCertification parses a Certification YAML file from disk.
 func readCertification(path string) (*nvcrev1alpha1.Certification, error) {
 	data, err := os.ReadFile(path) // #nosec G304 -- path is a user-provided CLI argument
@@ -993,6 +1018,10 @@ func readCertification(path string) (*nvcrev1alpha1.Certification, error) {
 	if err := validateCategoryNetworkAttachments(&cert.Spec.CategoryOptions); err != nil {
 		return nil, fmt.Errorf("certification %s: %w", cert.Name, err)
 	}
+	// rdmaDeviceClassName and rdmaDeviceSelector: CRD rules too.
+	if err := validateCategoryRDMADeviceClass(&cert.Spec.CategoryOptions); err != nil {
+		return nil, fmt.Errorf("certification %s: %w", cert.Name, err)
+	}
 	if err := validateGemmFloor(cert.Spec.GemmFloorTFLOPS); err != nil {
 		return nil, fmt.Errorf("certification %s: %w", cert.Name, err)
 	}
@@ -1009,6 +1038,10 @@ func readCertification(path string) (*nvcrev1alpha1.Certification, error) {
 				cert.Name, cat.Domain, cat.Variant, err)
 		}
 		if err := validateCategoryNetworkAttachments(cat.Options); err != nil {
+			return nil, fmt.Errorf("certification %s: category %s/%s: %w",
+				cert.Name, cat.Domain, cat.Variant, err)
+		}
+		if err := validateCategoryRDMADeviceClass(cat.Options); err != nil {
 			return nil, fmt.Errorf("certification %s: category %s/%s: %w",
 				cert.Name, cat.Domain, cat.Variant, err)
 		}
@@ -1088,6 +1121,42 @@ func validateCategoryNetworkAttachments(opts *nvcrev1alpha1.CategoryOptions) err
 	}
 	if opts.RDMADeviceAccess == nvcrev1alpha1.RDMADeviceAccessHostPath {
 		return fmt.Errorf("networkAttachments cannot be combined with rdmaDeviceAccess: hostPath")
+	}
+	return nil
+}
+
+// validateCategoryRDMADeviceClass mirrors the CRD rules on
+// rdmaDeviceClassName and rdmaDeviceSelector (ADR-113) for one options block.
+// A hostPath and a class on different levels are checked after the merge, by
+// controller.CheckResolvedRDMADeviceClass.
+func validateCategoryRDMADeviceClass(opts *nvcrev1alpha1.CategoryOptions) error {
+	if opts.RDMADeviceSelector != nil {
+		if opts.RDMADeviceClassName == nil {
+			return errors.New("rdmaDeviceSelector requires rdmaDeviceClassName")
+		}
+		if *opts.RDMADeviceSelector == "" {
+			return errors.New("rdmaDeviceSelector must not be empty when set")
+		}
+		// Characters, as the CRD counts them; CheckRDMADeviceClass checks bytes.
+		if n := utf8.RuneCountInString(*opts.RDMADeviceSelector); n > nvcrev1alpha1.MaxRDMADeviceSelectorLength {
+			return fmt.Errorf("rdmaDeviceSelector is %d characters; at most %d are allowed",
+				n, nvcrev1alpha1.MaxRDMADeviceSelectorLength)
+		}
+	}
+	if opts.RDMADeviceClassName == nil {
+		return nil
+	}
+	if errs := validation.IsDNS1123Subdomain(*opts.RDMADeviceClassName); len(errs) > 0 {
+		return fmt.Errorf("invalid rdmaDeviceClassName %q: %s", *opts.RDMADeviceClassName, strings.Join(errs, "; "))
+	}
+	if opts.NicResourceName != nil {
+		return errors.New("rdmaDeviceClassName and nicResourceName are mutually exclusive")
+	}
+	if opts.NetworkAttachments != nil {
+		return errors.New("rdmaDeviceClassName and networkAttachments are mutually exclusive")
+	}
+	if opts.RDMADeviceAccess == nvcrev1alpha1.RDMADeviceAccessHostPath {
+		return errors.New("rdmaDeviceClassName cannot be combined with rdmaDeviceAccess: hostPath")
 	}
 	return nil
 }

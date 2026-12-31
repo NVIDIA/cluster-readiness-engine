@@ -1,0 +1,19 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+
+# A DeviceClass name is a DNS subdomain, so upper case is rejected by the
+# Pattern at admission rather than by the API server when the Workflow
+# creates its ResourceClaimTemplate.
+apiVersion: nvcre.nvidia.com/v1alpha1
+kind: Certification
+metadata:
+  name: val-rdmaclass-badname
+  namespace: default
+spec:
+  target:
+    nodeSelector:
+      nvidia.com/gpu.product: NVIDIA-B200
+  rdmaDeviceClassName: DraNet-RDMA
+  categories:
+    - domain: communication
+      variant: nccl-all-reduce

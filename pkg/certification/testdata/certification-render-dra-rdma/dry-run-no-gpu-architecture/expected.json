@@ -1,0 +1,3 @@
+{
+  "error": "cannot determine GPU architecture from target nodeSelector or --gpu-arch (nvidia.com/gpu.product label is required)"
+}

@@ -1,0 +1,42 @@
+{
+  "crossReferences": [],
+  "copies": {
+    "ConfigMap/settings-89129-job": {
+      "apiVersion": "v1",
+      "kind": "ConfigMap",
+      "metadata": {
+        "name": "settings-89129-job"
+      },
+      "data": {
+        "settings-89129-job": "mtu: 9000"
+      }
+    },
+    "TrainingRuntime/nccl-all-reduce-runtime-89129-job": [
+      {
+        "name": "node",
+        "template": {
+          "spec": {
+            "template": {
+              "spec": {
+                "volumes": [
+                  {
+                    "configMap": {
+                      "items": [
+                        {
+                          "key": "settings-89129-job",
+                          "path": "settings.yaml"
+                        }
+                      ],
+                      "name": "settings-89129-job"
+                    },
+                    "name": "config"
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    ]
+  }
+}

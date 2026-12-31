@@ -1,0 +1,21 @@
+{
+  "platform": "onprem",
+  "gpuArchitecture": "b200",
+  "error": "communication/nccl-all-reduce: rdmaDeviceClassName cannot be combined with rdmaDeviceAccess: hostPath, including when one is set at the spec level and the other in the category's options; set each of them only in the categories that use it",
+  "reason": "WorkflowValidationFailed",
+  "categories": [
+    {
+      "category": "communication/nccl-all-reduce",
+      "workflow": "c4-communication-nccl-all-507b7",
+      "rdmaDeviceClassName": "dranet-rdma",
+      "rdmaDeviceAccess": "hostPath",
+      "error": "rdmaDeviceClassName cannot be combined with rdmaDeviceAccess: hostPath, including when one is set at the spec level and the other in the category's options; set each of them only in the categories that use it"
+    },
+    {
+      "category": "communication/nccl-all-gather",
+      "workflow": "c4-communication-nccl-all-9235f",
+      "nicResourceName": "rdma/ib",
+      "rdmaDeviceAccess": "hostPath"
+    }
+  ]
+}

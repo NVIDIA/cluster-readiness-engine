@@ -1,0 +1,39 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+
+# rdmaDeviceClassName on AWS H100 nodes (ADR-113). The catalog renders the DRA
+# RDMA claim only on on-prem targets, and AWS already requests its EFA devices,
+# so the Certification fails with RDMADeviceClassValidationFailed before any
+# Workflow exists. The class is set only on the second category; the check
+# covers every category, so the first category's build already fails.
+apiVersion: v1
+kind: Node
+metadata:
+  name: aws-h100-dra-1
+  labels:
+    nvidia.com/gpu.present: "true"
+    nvidia.com/gpu.product: NVIDIA-H100-80GB-HBM3
+    kubernetes.io/hostname: aws-h100-dra-1
+spec:
+  providerID: "aws://us-east-1a/i-0000000000000011"
+status:
+  allocatable:
+    nvidia.com/gpu: "8"
+    vpc.amazonaws.com/efa: "32"
+---
+apiVersion: nvcre.nvidia.com/v1alpha1
+kind: Certification
+metadata:
+  name: aws-h100-dra
+  namespace: default
+spec:
+  target:
+    nodeSelector:
+      nvidia.com/gpu.product: NVIDIA-H100-80GB-HBM3
+  categories:
+    - domain: diagnostics
+      variant: dcgm-level4
+    - domain: communication
+      variant: nccl-all-reduce
+      options:
+        rdmaDeviceClassName: dranet-rdma

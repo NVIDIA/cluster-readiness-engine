@@ -1,0 +1,25 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+
+# rdmaDeviceAccess: hostPath at the spec level and a class in one category.
+# Each options block passes the CRD on its own; the merge is where they meet,
+# and that category fails the check, which fails the whole Certification. A
+# category that opts back to devicePlugin keeps its class, and one without a
+# class keeps hostPath.
+platform: onprem
+gpuArchitecture: b200
+certification:
+  metadata:
+    name: c4
+  spec:
+    rdmaDeviceAccess: hostPath
+    categories:
+    - domain: communication
+      variant: nccl-all-reduce
+      options: {rdmaDeviceClassName: dranet-rdma}
+    - domain: communication
+      variant: nccl-all-gather
+      options:
+        rdmaDeviceClassName: dranet-rdma
+        rdmaDeviceAccess: devicePlugin
+    - {domain: communication, variant: nccl-alltoall}

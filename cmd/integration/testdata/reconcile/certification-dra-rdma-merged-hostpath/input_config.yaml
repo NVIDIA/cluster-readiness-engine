@@ -1,0 +1,23 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+
+# The Workflow names are the ones getWorkflowName derives for the two
+# categories. Their absence proves the conflict was caught before the first
+# category's create, not when the second category's turn came.
+waitFor:
+  kind: Certification
+  name: dra-merged-hostpath
+  namespace: default
+  condition: Failed
+  reason: WorkflowValidationFailed
+collect:
+  - kind: Certification
+    name: dra-merged-hostpath
+    namespace: default
+expectAbsent:
+  - kind: Workflow
+    name: dra-merged-hostpath-commu-b313c
+    namespace: default
+  - kind: Workflow
+    name: dra-merged-hostpath-commu-3ca9c
+    namespace: default

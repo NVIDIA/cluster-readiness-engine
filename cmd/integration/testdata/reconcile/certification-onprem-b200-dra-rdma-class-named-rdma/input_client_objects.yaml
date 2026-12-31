@@ -1,0 +1,50 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+
+# A DeviceClass named "rdma" (ADR-113). The catalog names its request and its
+# claim "rdma" too, so "rdma" appears in both job-scoped dependencies and is
+# renamed with them when the Workflow copies them per job. The per-job
+# ResourceClaimTemplate must still ask for class "rdma", with the selector
+# verbatim, while the runtime's claim follows the rename; the runtime keeps its
+# node and launcher replicatedJobs.
+apiVersion: v1
+kind: Node
+metadata:
+  name: onprem-b200-rdmacls-node-01
+  labels:
+    nvidia.com/gpu.present: "true"
+    nvidia.com/gpu.product: NVIDIA-B200
+    kubernetes.io/hostname: onprem-b200-rdmacls-node-01
+    kubernetes.io/arch: amd64
+status:
+  allocatable:
+    nvidia.com/gpu: "8"
+---
+apiVersion: v1
+kind: Node
+metadata:
+  name: onprem-b200-rdmacls-node-02
+  labels:
+    nvidia.com/gpu.present: "true"
+    nvidia.com/gpu.product: NVIDIA-B200
+    kubernetes.io/hostname: onprem-b200-rdmacls-node-02
+    kubernetes.io/arch: amd64
+status:
+  allocatable:
+    nvidia.com/gpu: "8"
+---
+apiVersion: nvcre.nvidia.com/v1alpha1
+kind: Certification
+metadata:
+  name: onprem-b2-rdmacls
+  namespace: default
+spec:
+  target:
+    nodeSelector:
+      nvidia.com/gpu.product: NVIDIA-B200
+  rdmaDeviceClassName: rdma
+  rdmaDeviceSelector: device.attributes["dra.net"].rdma == true
+  mlnxPerNode: 2
+  categories:
+    - domain: communication
+      variant: nccl-all-reduce

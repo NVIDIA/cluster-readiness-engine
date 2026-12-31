@@ -1,0 +1,38 @@
+{
+  "crossReferences": [
+    "rdma"
+  ],
+  "copies": {
+    "ResourceClaim/nccl-all-reduce-rdma-89129-job": {
+      "config": [
+        {
+          "opaque": {
+            "driver": "rdma",
+            "parameters": {
+              "mode": "rdma"
+            }
+          },
+          "requests": [
+            "rdma-89129-job"
+          ]
+        }
+      ],
+      "requests": [
+        {
+          "exactly": {
+            "deviceClassName": "rdma",
+            "selectors": [
+              {
+                "cel": {
+                  "expression": "rdma"
+                }
+              }
+            ]
+          },
+          "name": "rdma-89129-job"
+        }
+      ]
+    },
+    "TrainingRuntime/nccl-all-reduce-runtime-89129-job": {}
+  }
+}
