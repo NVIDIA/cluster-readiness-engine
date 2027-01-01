@@ -10,7 +10,7 @@ The NVIDIA Cluster Readiness Engine is a Kubernetes controller for GPU cluster b
 
 ## What it does
 
-- **Certifies GPU clusters** by running domain-specific workloads (NCCL benchmarks, distributed training) against all node groups and validating results against per-architecture thresholds
+- **Certifies GPU clusters** by running domain-specific workloads (NCCL benchmarks, distributed training) against all node groups and checking the results against the performance thresholds you set
 - **Detects hardware failures** via CEL-based node health monitors that evaluate expressions against Node objects (e.g. checking for unhealthy GPU taints or conditions), running concurrently with workloads
 - **Isolates faulty nodes** automatically using bisection-based adaptive fault isolation
 - **Identifies failed nodes** per category with a machine-readable reason (`HardwareFailureDetected`, `ThresholdViolation`, `WorkloadFailed`) for external remediation pipelines to act on

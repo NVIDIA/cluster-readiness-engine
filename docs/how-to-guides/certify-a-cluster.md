@@ -128,5 +128,5 @@ kubectl logs -n nvcre deploy/nvcre-manager -f
 nvcrectl certification report <name>
 ```
 
-- **Passed** — all categories met their thresholds. Cluster is ready.
+- **Passed** — every workload completed and met the thresholds you set. Bandwidth and goodput have no threshold by default, so check those numbers yourself before you call the cluster ready.
 - **Failed** — one or more categories failed. See [Interpret Results](./interpret-results.md) for how to read the failed node list and act on it.

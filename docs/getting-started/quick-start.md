@@ -56,7 +56,7 @@ nvcrectl certification report gpu-cluster-cert -n <namespace>
 
 Pass the namespace from the run output: when the Certification YAML sets no `metadata.namespace`, `certification run` creates an `nvcrectl-<timestamp>` namespace and prints it, while `report` defaults to the `default` namespace, so leaving out `-n` finds nothing.
 
-Failed categories indicate nodes that did not meet performance thresholds. NVCRE records which nodes failed and why — it does not taint or cordon them. Use `kubectl cordon <node>` to quarantine nodes as needed.
+A category fails when its workload or a node fails, or when it misses a performance threshold. Bandwidth and goodput have no threshold unless you set one in the category's `options.thresholds`, so without one a slow run still passes. NVCRE records which nodes failed and why — it does not taint or cordon them. Use `kubectl cordon <node>` to quarantine nodes as needed.
 
 ## Next steps
 

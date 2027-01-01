@@ -18,7 +18,7 @@ nvcrectl workloadrun report <name>
 | Section | Contents |
 |---------|---------|
 | Summary | Overall pass/fail, node count, run duration |
-| Category results | Per-domain/variant measured vs. expected values with pass/fail |
+| Category results | Per-domain/variant measured values with pass/fail |
 | Failed groups | Group nodes, failure reason, and the failed workload pod's captured log excerpt when available |
 | Node results | Per-node breakdown — which passed and which failed |
 
@@ -26,22 +26,21 @@ nvcrectl workloadrun report <name>
 
 | Status | Meaning |
 |--------|---------|
-| `Passed` | All categories met thresholds on all node groups |
+| `Passed` | All categories completed on all node groups and met every threshold that was set |
 | `Failed` | One or more categories failed; affected nodes listed in ConfigMaps referenced by `status.categoryStatuses[].failedNodesRef` |
 | `InProgress` | Still running |
 
 ## Bandwidth results
 
 - **Measured bus bandwidth** (GB/s) per collective
-- **Expected threshold** for the detected GPU architecture
-- **Pass/fail** per operation
+- **Pass/fail** against `options.thresholds.busBandwidthGBps`, if you set it
 
-Below-threshold results indicate a network issue — degraded link, misconfigured EFA/RoCE, or faulty NIC.
+No bandwidth threshold ships by default, so without one a slow run still passes. Low results indicate a network issue — degraded link, misconfigured EFA/RoCE, or faulty NIC.
 
 ## Goodput results
 
 - **Goodput ratio** (0.0–1.0) — fraction of time the job was making useful forward progress
-- **Expected minimum** from the catalog entry
+- **Pass/fail** against `options.thresholds.goodputRatio`, if you set it
 - A ratio below ~0.95 suggests stalls, slow nodes, or framework overhead
 
 ## Failed nodes
