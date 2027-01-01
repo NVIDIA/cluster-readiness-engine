@@ -1,0 +1,120 @@
+# A Certification that failed for RunDeadlineExceeded: one category never got
+# a Workflow, and the active Workflow has a Pending group cut off with no
+# JobRef plus a running group whose Job failed for the deadline. The report
+# must show the Certification failure reason in the Summary, copy it onto the
+# never-started category, and list the Job-less Pending group under Failed
+# Groups (ADR-113).
+apiVersion: nvcre.nvidia.com/v1alpha1
+kind: Certification
+metadata:
+  name: cert-deadline
+  namespace: default
+spec:
+  runTimeout: 30m
+  target:
+    nodeSelector:
+      nvidia.com/gpu.present: "true"
+  categories:
+    - domain: communication
+      variant: nccl-all-reduce
+    - domain: training
+      variant: nemotron5-8b
+status:
+  conditions:
+    - type: Failed
+      status: "True"
+      reason: RunDeadlineExceeded
+      message: "Certification run deadline (30m, at 2026-12-27T12:30:00Z) exceeded"
+      lastTransitionTime: "2026-12-27T12:30:00Z"
+  categoryStatuses:
+    - domain: communication
+      variant: nccl-all-reduce
+      status: Failed
+      workflowRef:
+        name: cert-deadline-communication-nccl-all-reduce
+        namespace: default
+    - domain: training
+      variant: nemotron5-8b
+      status: Failed
+---
+apiVersion: nvcre.nvidia.com/v1alpha1
+kind: Workflow
+metadata:
+  name: cert-deadline-communication-nccl-all-reduce
+  namespace: default
+  labels:
+    nvcre.nvidia.com/certification: cert-deadline
+spec:
+  jobTemplate:
+    spec:
+      workload:
+        trainJob:
+          runtimeRef:
+            kind: TrainingRuntime
+            name: rt
+          trainer:
+            image: img:latest
+            numNodes: 1
+  orchestration:
+    iterations: 1
+    execution:
+      deadline: "2026-12-27T12:30:00Z"
+    target:
+      nodeSelector:
+        nvidia.com/gpu.present: "true"
+status:
+  orchestration:
+    totalNodes: 2
+    nodesPerJob: 1
+    totalGroups: 2
+    currentIteration: 1
+    detectedPlatform: onprem
+    detectedGPUArchitecture: h100
+    groups:
+      - name: group-0
+        nodes:
+          - node001
+        phase: Failed
+        jobRef:
+          apiVersion: nvcre.nvidia.com/v1alpha1
+          kind: Job
+          name: cert-deadline-communication-nccl-all-reduce-group-0-iter-1
+          namespace: default
+        startTime: "2026-12-27T12:00:00Z"
+        completionTime: "2026-12-27T12:30:00Z"
+      - name: group-1
+        nodes:
+          - node002
+        phase: Failed
+  conditions:
+    - type: Failed
+      status: "True"
+      reason: RunDeadlineExceeded
+      message: "Workflow terminated: Certification run deadline (2026-12-27T12:30:00Z) exceeded"
+---
+apiVersion: nvcre.nvidia.com/v1alpha1
+kind: Job
+metadata:
+  name: cert-deadline-communication-nccl-all-reduce-group-0-iter-1
+  namespace: default
+  labels:
+    nvcre.nvidia.com/workflow: cert-deadline-communication-nccl-all-reduce
+spec:
+  workload:
+    trainJob:
+      runtimeRef:
+        kind: TrainingRuntime
+        name: rt
+      trainer:
+        image: img:latest
+        numNodes: 1
+status:
+  conditions:
+    - type: Failed
+      status: "True"
+      reason: RunDeadlineExceeded
+      message: "Job terminated: Certification run deadline exceeded"
+  failedNodes:
+    - name: node001
+      reason: WorkloadFailed
+      message: "Job terminated: Certification run deadline exceeded"

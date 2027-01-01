@@ -33,6 +33,7 @@
 │    - node001  WorkloadFailed                                   │
 │    - node002  ThresholdViolation                               │
 │  Result:       FAILED                                          │
+│  Reason:       1 of 1 certification categories failed          │
 └────────────────────────────────────────────────────────────────┘
 
 --- results.json ---
