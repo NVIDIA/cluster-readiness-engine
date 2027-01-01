@@ -30,6 +30,10 @@ nvcrectl workloadrun report <name>
 | `Failed` | One or more categories failed; affected nodes listed in ConfigMaps referenced by `status.categoryStatuses[].failedNodesRef` |
 | `InProgress` | Still running |
 
+## Run deadline (`spec.runTimeout`)
+
+When the Certification sets `spec.runTimeout` and the wall-clock deadline is exceeded, the report's Summary and category Reason lines carry the `RunDeadlineExceeded` failure message, which names the absolute deadline. Categories that never started show that same reason even though they have no Workflow. Groups that were still Pending when the deadline hit appear under Failed Groups as cut off by the run deadline. A Job whose thresholds were never evaluated does not count as a pass: it fails with `RunDeadlineExceeded` like any other work stopped by the deadline. See [ADR-113](https://github.com/NVIDIA/cluster-readiness-engine/blob/main/docs/designs/113-certification-run-deadline.md).
+
 ## Bandwidth results
 
 - **Measured bus bandwidth** (GB/s) per collective

@@ -1,0 +1,111 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+
+apiVersion: nvcre.nvidia.com/v1alpha1
+kind: Workflow
+metadata:
+  name: test-workflow-run-deadline
+  namespace: default
+spec:
+  jobTemplate:
+    spec:
+      thresholds:
+        busBandwidthGBps: "value >= 400"
+      workload:
+        trainJob:
+          runtimeRef:
+            kind: TrainingRuntime
+            name: test-runtime
+          trainer:
+            image: test-image:latest
+            command:
+              - python
+              - train.py
+            numNodes: 1
+  orchestration:
+    iterations: 1
+    execution:
+      deadline: "2020-01-01T00:00:00Z"
+    target:
+      nodeSelector:
+        nvidia.com/gpu.present: "true"
+  validation:
+    performance:
+      thresholds:
+        thresholds:
+          busBandwidthGBps: "value >= 400"
+      measurementTimeout: 1h
+status:
+  orchestration:
+    totalNodes: 1
+    nodesPerJob: 1
+    totalGroups: 1
+    currentIteration: 1
+    groups:
+      - name: group-0
+        nodes:
+          - gpu-node-01
+        phase: Running
+        startTime: "2020-01-01T00:00:00Z"
+        jobRef:
+          apiVersion: nvcre.nvidia.com/v1alpha1
+          kind: Job
+          name: test-workflow-run-deadline-job
+          namespace: default
+---
+apiVersion: nvcre.nvidia.com/v1alpha1
+kind: Job
+metadata:
+  name: test-workflow-run-deadline-job
+  namespace: default
+  labels:
+    nvcre.nvidia.com/workflow: test-workflow-run-deadline
+spec:
+  thresholds:
+    busBandwidthGBps: "value >= 400"
+  # Keep the Job tier waiting for measurements for the whole test so the
+  # Workflow deadline path observes an unevaluated verdict rather than a
+  # measurement-timeout ValidationFailed.
+  measurementTimeout: 1h
+  workload:
+    trainJob:
+      runtimeRef:
+        kind: TrainingRuntime
+        name: test-runtime
+      trainer:
+        image: test-image:latest
+        command:
+          - python
+          - train.py
+        numNodes: 1
+status:
+  conditions:
+    - type: Succeeded
+      status: "True"
+      reason: WorkloadCompleted
+      message: Workload completed successfully
+      # Far in the future so time.Since(...) has not exceeded measurementTimeout
+      # and the Job tier leaves ValidationFailed unset for the Workflow deadline
+      # path to observe.
+      lastTransitionTime: "2099-01-01T00:00:00Z"
+  workloadRef:
+    apiVersion: trainer.kubeflow.org/v1alpha1
+    kind: TrainJob
+    name: test-workflow-run-deadline-job-workload
+    namespace: default
+---
+apiVersion: trainer.kubeflow.org/v1alpha1
+kind: TrainJob
+metadata:
+  name: test-workflow-run-deadline-job-workload
+  namespace: default
+spec:
+  runtimeRef:
+    kind: TrainingRuntime
+    name: test-runtime
+  trainer:
+    image: test-image:latest
+    command:
+      - python
+      - train.py
+    numNodes: 1

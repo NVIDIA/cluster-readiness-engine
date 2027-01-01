@@ -1,0 +1,28 @@
+{
+  "steps": [
+    {
+      "requeueAfter": "0s",
+      "conditions": [
+        {
+          "type": "Failed",
+          "reason": "RunDeadlineExceeded",
+          "message": "Certification run deadline (30m, at 2026-12-27T12:30:00Z) exceeded"
+        }
+      ],
+      "categories": [
+        {
+          "domain": "communication",
+          "variant": "nccl-all-gather",
+          "status": "Failed",
+          "workflowRef": "cert-communication-nccl-all-gather"
+        }
+      ],
+      "workflows": [
+        {
+          "name": "cert-communication-nccl-all-gather"
+        }
+      ]
+    }
+  ],
+  "events": []
+}

@@ -1,0 +1,37 @@
+{
+  "requeueAfter": "0s",
+  "conditions": [
+    {
+      "type": "Failed",
+      "reason": "RunDeadlineExceeded",
+      "message": "Workflow terminated: Certification run deadline (2026-12-27T11:59:00Z) exceeded"
+    }
+  ],
+  "currentIteration": 1,
+  "completedIterations": 0,
+  "hasSucceededNodesRef": false,
+  "hasFailedNodesRef": true,
+  "groups": [
+    {
+      "name": "group-0",
+      "phase": "Failed",
+      "retries": 0
+    },
+    {
+      "name": "group-1",
+      "phase": "Failed",
+      "retries": 0
+    }
+  ],
+  "jobs": [
+    {
+      "name": "wf-group-0-iter-1",
+      "failedReason": "RunDeadlineExceeded",
+      "failedMessage": "Job terminated: Certification run deadline exceeded",
+      "failedNodes": [
+        "node-a"
+      ],
+      "workloadExists": false
+    }
+  ]
+}

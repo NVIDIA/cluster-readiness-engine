@@ -710,6 +710,27 @@ type CertificationSpec struct {
 	// +optional
 	Fabric Fabric `json:"fabric,omitempty"`
 
+	// runTimeout bounds the wall-clock duration of the entire Certification run
+	// across all categories, queued groups, repeatCount iterations, and diagnose
+	// rounds. Accepts a restricted duration pattern of one or more integer
+	// counts with unit h, m, s, or ms (e.g., "30m", "2h", "1h30m", "500ms").
+	// Fractional values such as "1.5h" and sub-millisecond units such as "100us"
+	// are rejected by CRD admission even though time.ParseDuration accepts them.
+	// Must be greater than zero. Measured from metadata.creationTimestamp so
+	// controller restarts do not reset the clock.
+	//
+	// When unset, the Certification has no run-level deadline (per-Job
+	// timeoutPerJob and measurementTimeout still apply). Once exceeded, no new
+	// categories, Workflows, groups, retries, or iterations start; running Jobs
+	// are terminated through the timeout path with reason RunDeadlineExceeded,
+	// pending categories are marked Failed without creating Workflows, and the
+	// Certification ends Failed with reason RunDeadlineExceeded.
+	// +optional
+	// +kubebuilder:validation:MaxLength=64
+	// +kubebuilder:validation:Pattern=`^([0-9]+(h|m|s|ms))+$`
+	// +kubebuilder:validation:XValidation:rule="self.matches('[1-9]')",message="runTimeout must be greater than zero"
+	RunTimeout string `json:"runTimeout,omitempty"`
+
 	// Global defaults for all categories. Per-category options override these.
 	CategoryOptions `json:",inline"`
 }

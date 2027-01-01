@@ -1,0 +1,8 @@
+# When the remaining time until the deadline (5s) is shorter than the default
+# requeue interval (15s), RequeueAfter is clamped to 5s so deadline enforcement
+# fires on time rather than polling past it.
+runTimeout: 10m
+elapsed: 9m55s
+categories: 2
+steps:
+  - {}

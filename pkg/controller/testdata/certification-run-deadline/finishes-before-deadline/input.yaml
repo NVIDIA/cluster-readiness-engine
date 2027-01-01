@@ -1,0 +1,27 @@
+# A Certification with spec.runTimeout that finishes all categories before the
+# deadline stamps the absolute deadline on every created Workflow and completes
+# Succeeded / AllWorkflowsSucceeded.
+runTimeout: 1h
+elapsed: 10m
+categories: 2
+steps:
+  # Pass 1: creates first Workflow with deadline = 12:00 + 1h = 13:00.
+  - {}
+  # Pass 2: first Workflow succeeds -> category 0 Succeeded, requeues immediately.
+  - advanceClock: 10m
+    updateWorkflow:
+      categoryIndex: 0
+      conditionType: Succeeded
+      conditionReason: JobCompleted
+      succeededNodesRef: wf0-succeeded
+  # Pass 3: creates second Workflow with the same deadline = 13:00.
+  - {}
+  # Pass 4: second Workflow succeeds -> category 1 Succeeded.
+  - advanceClock: 10m
+    updateWorkflow:
+      categoryIndex: 1
+      conditionType: Succeeded
+      conditionReason: JobCompleted
+      succeededNodesRef: wf1-succeeded
+  # Pass 5: finalizes Succeeded / AllWorkflowsSucceeded.
+  - {}

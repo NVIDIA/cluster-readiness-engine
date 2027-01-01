@@ -1,0 +1,19 @@
+{
+  "steps": [
+    {
+      "requeueAfter": "0s",
+      "conditions": [
+        {
+          "type": "Failed",
+          "reason": "InvalidRunTimeout",
+          "message": "invalid runTimeout \"0s\": must be greater than zero"
+        }
+      ],
+      "categories": [],
+      "workflows": []
+    }
+  ],
+  "events": [
+    "Warning InvalidRunTimeout invalid runTimeout \"0s\": must be greater than zero"
+  ]
+}

@@ -1021,6 +1021,9 @@ func readCertification(path string) (*nvcrev1alpha1.Certification, error) {
 	if err := controller.ValidateCertificationResources(&cert.Spec); err != nil {
 		return nil, fmt.Errorf("certification %s: %w", cert.Name, err)
 	}
+	if err := controller.ValidateRunTimeout(cert.Spec.RunTimeout); err != nil {
+		return nil, fmt.Errorf("certification %s: %w", cert.Name, err)
+	}
 	return &cert, nil
 }
 

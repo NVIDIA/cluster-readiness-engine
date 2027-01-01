@@ -99,6 +99,80 @@ type CertificationReconciler struct {
 	WorkflowRequeueInterval time.Duration
 	// MaxConcurrentReconciles bounds the number of Certification objects reconciled concurrently.
 	MaxConcurrentReconciles int
+
+	// now is the clock for run-level deadline and discovery timeout checks; nil means time.Now.
+	now func() time.Time
+}
+
+func (r *CertificationReconciler) clock() time.Time {
+	if r.now != nil {
+		return r.now()
+	}
+	return time.Now()
+}
+
+// ValidateRunTimeout validates a Certification's spec.runTimeout value.
+// An empty value means no run-level deadline is configured and is valid.
+func ValidateRunTimeout(raw string) error {
+	if raw == "" {
+		return nil
+	}
+	_, err := parseRunTimeout(raw)
+	return err
+}
+
+func parseRunTimeout(raw string) (time.Duration, error) {
+	d, err := time.ParseDuration(raw)
+	if err != nil {
+		return 0, fmt.Errorf("invalid runTimeout %q: %w", raw, err)
+	}
+	if d <= 0 {
+		return 0, fmt.Errorf("invalid runTimeout %q: must be greater than zero", raw)
+	}
+	return d, nil
+}
+
+// certificationDeadline computes the absolute run deadline for certification
+// anchored on metadata.creationTimestamp. Returns (zero, false, nil) when
+// spec.runTimeout is unset or creationTimestamp is zero.
+func certificationDeadline(certification *nvcrev1alpha1.Certification) (time.Time, bool, error) {
+	if certification.Spec.RunTimeout == "" {
+		return time.Time{}, false, nil
+	}
+	d, err := parseRunTimeout(certification.Spec.RunTimeout)
+	if err != nil {
+		return time.Time{}, false, err
+	}
+	if certification.CreationTimestamp.IsZero() {
+		return time.Time{}, false, nil
+	}
+	return certification.CreationTimestamp.Add(d), true, nil
+}
+
+func certificationDeadlineExceededMessage(certification *nvcrev1alpha1.Certification, deadline time.Time) string {
+	if !deadline.IsZero() {
+		return fmt.Sprintf("Certification run deadline (%s, at %s) exceeded",
+			certification.Spec.RunTimeout, deadline.UTC().Format(time.RFC3339))
+	}
+	if certification.Spec.RunTimeout != "" {
+		return fmt.Sprintf("Certification run deadline (%s) exceeded", certification.Spec.RunTimeout)
+	}
+	return "Certification run deadline exceeded"
+}
+
+// requeueForCertification returns a ctrl.Result whose RequeueAfter does not
+// overshoot the Certification's run deadline when one is set.
+func (r *CertificationReconciler) requeueForCertification(certification *nvcrev1alpha1.Certification) ctrl.Result {
+	interval := r.getRequeueInterval()
+	deadline, hasDeadline, err := certificationDeadline(certification)
+	if err != nil || !hasDeadline {
+		return ctrl.Result{RequeueAfter: interval}
+	}
+	remaining := deadline.Sub(r.clock())
+	if remaining <= 0 {
+		return ctrl.Result{RequeueAfter: requeueImmediate}
+	}
+	return ctrl.Result{RequeueAfter: min(interval, remaining)}
 }
 
 // workflowReader returns the APIReader when available, falling back to
@@ -163,6 +237,16 @@ func (r *CertificationReconciler) reconcileWorkflows(ctx context.Context, certif
 		return ctrl.Result{}, nil
 	}
 
+	deadline, hasDeadline, err := certificationDeadline(certification)
+	if err != nil {
+		logf.FromContext(ctx).Error(err, "Invalid certification runTimeout")
+		return ctrl.Result{}, r.setCertificationFailed(ctx, certification, ReasonInvalidRunTimeout, err.Error())
+	}
+
+	if hasDeadline && !r.clock().Before(deadline) {
+		return r.handleRunDeadlineExceeded(ctx, certification, deadline)
+	}
+
 	// If we already have category statuses, process the next category
 	if len(certification.Status.CategoryStatuses) > 0 {
 		return r.processNextCategory(ctx, certification)
@@ -170,6 +254,286 @@ func (r *CertificationReconciler) reconcileWorkflows(ctx context.Context, certif
 
 	// No category statuses yet — initialize and create the first Workflow
 	return r.initializeCategoryStatuses(ctx, certification)
+}
+
+// failAllSpecCategories returns a status-write callback that initializes
+// CategoryStatuses for every spec category as Failed when the run deadline
+// expires before any category status was persisted.
+func failAllSpecCategories(c *nvcrev1alpha1.Certification) bool {
+	if len(c.Status.CategoryStatuses) > 0 {
+		return failPendingCategoriesFrom(0)(c)
+	}
+	statuses := make([]nvcrev1alpha1.CertificationCategoryStatus, 0, len(c.Spec.Categories))
+	for _, cat := range c.Spec.Categories {
+		statuses = append(statuses, nvcrev1alpha1.CertificationCategoryStatus{
+			Domain:  cat.Domain,
+			Variant: cat.Variant,
+			Status:  categoryStatusFailed,
+		})
+	}
+	if apiequality.Semantic.DeepEqual(c.Status.CategoryStatuses, statuses) {
+		return false
+	}
+	c.Status.CategoryStatuses = statuses
+	return true
+}
+
+// failPendingCategoriesFrom returns a status-write callback that marks every
+// non-terminal category from startIdx onward as Failed without touching already
+// terminal categories or existing WorkflowRefs.
+func failPendingCategoriesFrom(startIdx int) func(*nvcrev1alpha1.Certification) bool {
+	return func(c *nvcrev1alpha1.Certification) bool {
+		changed := false
+		for i := max(startIdx, 0); i < len(c.Status.CategoryStatuses); i++ {
+			st := c.Status.CategoryStatuses[i].Status
+			if st != categoryStatusSucceeded && st != categoryStatusFailed {
+				c.Status.CategoryStatuses[i].Status = categoryStatusFailed
+				changed = true
+			}
+		}
+		return changed
+	}
+}
+
+// ensureWorkflowDeadline patches spec.orchestration.execution.deadline onto an
+// owned running Workflow when it was not set at creation time, so the Workflow
+// controller terminates it through the existing timeout path.
+func (r *CertificationReconciler) ensureWorkflowDeadline(
+	ctx context.Context, certification *nvcrev1alpha1.Certification,
+	workflow *nvcrev1alpha1.Workflow, deadline time.Time,
+) error {
+	if workflow.Spec.Orchestration.Execution.Deadline != nil && !workflow.Spec.Orchestration.Execution.Deadline.IsZero() {
+		return nil
+	}
+	if !metav1.IsControlledBy(workflow, certification) {
+		return nil
+	}
+	patch := client.MergeFrom(workflow.DeepCopy())
+	workflow.Spec.Orchestration.Execution.Deadline = &metav1.Time{Time: deadline}
+	if err := r.Patch(ctx, workflow, patch); err != nil {
+		return fmt.Errorf("failed to set run deadline on Workflow %s: %w", workflow.Name, err)
+	}
+	return nil
+}
+
+// handleRunDeadlineExceeded enforces spec.runTimeout once the deadline has
+// passed: no new Workflows are created, any active child Workflow is driven to
+// termination through its deadline/timeout path so its pods drain and partial
+// results remain intact for reporting, pending categories are marked Failed,
+// and the Certification transitions to Failed with ReasonRunDeadlineExceeded.
+func (r *CertificationReconciler) handleRunDeadlineExceeded(
+	ctx context.Context, certification *nvcrev1alpha1.Certification, deadline time.Time,
+) (ctrl.Result, error) {
+	deadlineMsg := certificationDeadlineExceededMessage(certification, deadline)
+
+	if len(certification.Status.CategoryStatuses) == 0 {
+		return r.handleRunDeadlineWithoutStatuses(ctx, certification, deadlineMsg)
+	}
+
+	activeIdx := -1
+	for i, catStatus := range certification.Status.CategoryStatuses {
+		if catStatus.Status != categoryStatusSucceeded && catStatus.Status != categoryStatusFailed {
+			activeIdx = i
+			break
+		}
+	}
+	if activeIdx == -1 {
+		return r.finalizeCertification(ctx, certification)
+	}
+
+	if certification.Status.CategoryStatuses[activeIdx].Status != categoryStatusInProgress {
+		return r.handleRunDeadlinePendingCategory(ctx, certification, activeIdx, deadlineMsg)
+	}
+
+	return r.handleRunDeadlineActiveCategory(ctx, certification, activeIdx, deadline, deadlineMsg)
+}
+
+// handleRunDeadlineWithoutStatuses handles a run deadline firing before any
+// category statuses were persisted. It checks whether category 0's Workflow
+// already exists from a pass whose status write was lost (issue #566) so a
+// running child Workflow is never abandoned.
+func (r *CertificationReconciler) handleRunDeadlineWithoutStatuses(
+	ctx context.Context, certification *nvcrev1alpha1.Certification, deadlineMsg string,
+) (ctrl.Result, error) {
+	log := logf.FromContext(ctx)
+	if len(certification.Spec.Categories) > 0 {
+		workflowName, err := r.adoptExistingWorkflow(ctx, certification, certification.Spec.Categories[0])
+		if err != nil {
+			log.Info("Failed to check for existing Workflow at run deadline, will retry", "cause", err.Error())
+			return ctrl.Result{RequeueAfter: r.getRequeueInterval()}, nil
+		}
+		if workflowName != "" {
+			adoptFirst := func(c *nvcrev1alpha1.Certification) bool {
+				statuses := make([]nvcrev1alpha1.CertificationCategoryStatus, 0, len(c.Spec.Categories))
+				for _, cat := range c.Spec.Categories {
+					statuses = append(statuses, nvcrev1alpha1.CertificationCategoryStatus{
+						Domain:  cat.Domain,
+						Variant: cat.Variant,
+						Status:  categoryStatusPending,
+					})
+				}
+				statuses[0].Status = categoryStatusInProgress
+				statuses[0].WorkflowRef = &nvcrev1alpha1.WorkflowReference{
+					Name:      workflowName,
+					Namespace: c.Namespace,
+				}
+				if apiequality.Semantic.DeepEqual(c.Status.CategoryStatuses, statuses) {
+					return false
+				}
+				c.Status.CategoryStatuses = statuses
+				return true
+			}
+			if err := r.setCertificationInProgress(ctx, certification, ReasonRunDeadlineExceeded,
+				fmt.Sprintf("%s; waiting for active Workflow %s to terminate", deadlineMsg, workflowName),
+				adoptFirst); err != nil {
+				return ctrl.Result{}, fmt.Errorf("failed to update Certification status: %w", err)
+			}
+			return ctrl.Result{RequeueAfter: requeueImmediate}, nil
+		}
+	}
+
+	if err := r.setCertificationFailed(ctx, certification, ReasonRunDeadlineExceeded, deadlineMsg,
+		failAllSpecCategories); err != nil {
+		return ctrl.Result{}, fmt.Errorf("failed to update Certification status: %w", err)
+	}
+	return ctrl.Result{}, nil
+}
+
+// handleRunDeadlinePendingCategory handles a run deadline firing while
+// activeIdx is still Pending: adopts an already-created Workflow if one exists
+// (issue #566), otherwise fails all remaining categories without creating any
+// new Workflows.
+func (r *CertificationReconciler) handleRunDeadlinePendingCategory(
+	ctx context.Context, certification *nvcrev1alpha1.Certification, activeIdx int, deadlineMsg string,
+) (ctrl.Result, error) {
+	log := logf.FromContext(ctx)
+	if activeIdx < len(certification.Spec.Categories) {
+		workflowName, err := r.adoptExistingWorkflow(ctx, certification, certification.Spec.Categories[activeIdx])
+		if err != nil {
+			log.Info("Failed to check for existing Workflow at run deadline, will retry", "cause", err.Error())
+			return ctrl.Result{RequeueAfter: r.getRequeueInterval()}, nil
+		}
+		if workflowName != "" {
+			adopt := categoryMutation(activeIdx, func(cs *nvcrev1alpha1.CertificationCategoryStatus) {
+				cs.Status = categoryStatusInProgress
+				cs.WorkflowRef = &nvcrev1alpha1.WorkflowReference{
+					Name:      workflowName,
+					Namespace: certification.Namespace,
+				}
+			})
+			if err := r.setCertificationInProgress(ctx, certification, ReasonRunDeadlineExceeded,
+				fmt.Sprintf("%s; waiting for active Workflow %s to terminate", deadlineMsg, workflowName),
+				adopt); err != nil {
+				return ctrl.Result{}, fmt.Errorf("failed to update Certification status: %w", err)
+			}
+			return ctrl.Result{RequeueAfter: requeueImmediate}, nil
+		}
+	}
+
+	if err := r.setCertificationFailed(ctx, certification, ReasonRunDeadlineExceeded, deadlineMsg,
+		failPendingCategoriesFrom(activeIdx)); err != nil {
+		return ctrl.Result{}, fmt.Errorf("failed to update Certification status: %w", err)
+	}
+	return ctrl.Result{}, nil
+}
+
+// handleRunDeadlineActiveCategory drives an InProgress category's Workflow to
+// termination once the run deadline has passed and mirrors its final results.
+func (r *CertificationReconciler) handleRunDeadlineActiveCategory(
+	ctx context.Context, certification *nvcrev1alpha1.Certification, activeIdx int, deadline time.Time, deadlineMsg string,
+) (ctrl.Result, error) {
+	log := logf.FromContext(ctx)
+	catStatus := &certification.Status.CategoryStatuses[activeIdx]
+
+	if catStatus.WorkflowRef == nil {
+		if err := r.setCertificationFailed(ctx, certification, ReasonRunDeadlineExceeded, deadlineMsg,
+			failPendingCategoriesFrom(activeIdx)); err != nil {
+			return ctrl.Result{}, fmt.Errorf("failed to update Certification status: %w", err)
+		}
+		return ctrl.Result{}, nil
+	}
+
+	ns := catStatus.WorkflowRef.Namespace
+	if ns == "" {
+		ns = certification.Namespace
+	}
+	key := client.ObjectKey{Namespace: ns, Name: catStatus.WorkflowRef.Name}
+	workflow := &nvcrev1alpha1.Workflow{}
+	if err := r.Get(ctx, key, workflow); err != nil {
+		if !apierrors.IsNotFound(err) {
+			return ctrl.Result{}, fmt.Errorf("failed to get Workflow %s: %w", catStatus.WorkflowRef.Name, err)
+		}
+		// Confirm absence against the API server before failing (issue #384).
+		if liveErr := r.workflowReader().Get(ctx, key, workflow); liveErr == nil {
+			log.V(1).Info("Workflow not yet in cache at run deadline; waiting",
+				"workflow", key.Name, "domain", catStatus.Domain, "variant", catStatus.Variant)
+			return ctrl.Result{RequeueAfter: r.getRequeueInterval()}, nil
+		} else if !apierrors.IsNotFound(liveErr) {
+			return ctrl.Result{}, fmt.Errorf("failed to confirm Workflow %s: %w", key.Name, liveErr)
+		}
+		if err := r.setCertificationFailed(ctx, certification, ReasonRunDeadlineExceeded, deadlineMsg,
+			failPendingCategoriesFrom(activeIdx)); err != nil {
+			return ctrl.Result{}, fmt.Errorf("failed to update Certification status: %w", err)
+		}
+		return ctrl.Result{}, nil
+	}
+
+	writeCategory := func(status string) func(*nvcrev1alpha1.Certification) bool {
+		return categoryMutation(activeIdx, func(cs *nvcrev1alpha1.CertificationCategoryStatus) {
+			if workflow.Status.SucceededNodesRef != nil {
+				cs.SucceededNodesRef = workflow.Status.SucceededNodesRef.DeepCopy()
+			}
+			if workflow.Status.FailedNodesRef != nil {
+				cs.FailedNodesRef = workflow.Status.FailedNodesRef.DeepCopy()
+			}
+			if workflow.Status.ComponentResults != nil {
+				cs.ComponentResults = workflow.Status.ComponentResults.DeepCopy()
+			}
+			if status != "" {
+				cs.Status = status
+			}
+		})
+	}
+
+	if cond := meta.FindStatusCondition(workflow.Status.Conditions, nvcrev1alpha1.WorkflowFailed); cond != nil && cond.Status == metav1.ConditionTrue {
+		if err := r.setCertificationFailed(ctx, certification, ReasonRunDeadlineExceeded, deadlineMsg,
+			writeCategory(categoryStatusFailed),
+			failPendingCategoriesFrom(activeIdx+1),
+			mirrorWorkflowValidationFailed(workflow, validationFailedCategoryName(certification, activeIdx))); err != nil {
+			return ctrl.Result{}, fmt.Errorf("failed to update Certification status: %w", err)
+		}
+		return ctrl.Result{}, nil
+	}
+
+	if cond := meta.FindStatusCondition(workflow.Status.Conditions, nvcrev1alpha1.WorkflowSucceeded); cond != nil && cond.Status == metav1.ConditionTrue {
+		if activeIdx+1 < len(certification.Status.CategoryStatuses) {
+			if err := r.setCertificationFailed(ctx, certification, ReasonRunDeadlineExceeded, deadlineMsg,
+				writeCategory(categoryStatusSucceeded),
+				failPendingCategoriesFrom(activeIdx+1)); err != nil {
+				return ctrl.Result{}, fmt.Errorf("failed to update Certification status: %w", err)
+			}
+			return ctrl.Result{}, nil
+		}
+		if err := r.setCertificationInProgress(ctx, certification, ReasonWorkflowRunning,
+			fmt.Sprintf("Workflow for category %s/%s succeeded, finalizing", catStatus.Domain, catStatus.Variant),
+			writeCategory(categoryStatusSucceeded)); err != nil {
+			return ctrl.Result{}, fmt.Errorf("failed to update Certification status: %w", err)
+		}
+		return ctrl.Result{RequeueAfter: requeueImmediate}, nil
+	}
+
+	// Active Workflow is still running. Ensure its deadline is stamped so the
+	// Workflow controller terminates running Jobs through the timeout/drain path,
+	// and wait for the Workflow to become terminal so results are preserved.
+	if err := r.ensureWorkflowDeadline(ctx, certification, workflow, deadline); err != nil {
+		return ctrl.Result{}, err
+	}
+	if err := r.setCertificationInProgress(ctx, certification, ReasonRunDeadlineExceeded,
+		fmt.Sprintf("%s; waiting for active Workflow %s to terminate", deadlineMsg, workflow.Name),
+		writeCategory("")); err != nil {
+		return ctrl.Result{}, fmt.Errorf("failed to update Certification status: %w", err)
+	}
+	return ctrl.Result{RequeueAfter: r.getRequeueInterval()}, nil
 }
 
 // initializeCategoryStatuses validates all categories, initializes their statuses as Pending,
@@ -226,20 +590,20 @@ func (r *CertificationReconciler) initializeCategoryStatuses(ctx context.Context
 			}
 			if _, ok := errors.AsType[*retryableCreateError](err); ok {
 				log.Info("OCI RDMA network detection failed for a retryable reason, will retry", "cause", err.Error())
-				return ctrl.Result{RequeueAfter: r.getRequeueInterval()}, nil
+				return r.requeueForCertification(certification), nil
 			}
 			log.Info("Skipping the up-front OCI RDMA network check", "cause", err.Error())
 		}
 		workflowName, resolvedFabric, err = r.createWorkflowForCategory(ctx, certification, firstCategory)
 	}
 	if err != nil {
-		if errors.Is(err, errNoNodesMatch) && time.Since(certification.CreationTimestamp.Time) < nodeDiscoveryTimeout {
+		if errors.Is(err, errNoNodesMatch) && r.clock().Sub(certification.CreationTimestamp.Time) < nodeDiscoveryTimeout {
 			log.Info("No nodes match target yet, will retry", "domain", firstCategory.Domain, "variant", firstCategory.Variant)
 			if statusErr := r.setCertificationInProgress(ctx, certification, ReasonWaitingForNodes,
 				waitingForNodesMessage(certification)); statusErr != nil {
 				log.Error(statusErr, "Failed to record waiting-for-nodes status")
 			}
-			return ctrl.Result{RequeueAfter: r.getRequeueInterval()}, nil
+			return r.requeueForCertification(certification), nil
 		}
 		// A foreign Workflow holds the generated name: terminal, no retry, and
 		// the collision is never recorded so cleanup cannot touch the object.
@@ -280,7 +644,7 @@ func (r *CertificationReconciler) initializeCategoryStatuses(ctx context.Context
 			// status alone rather than taking the terminal path below.
 			log.Info("Workflow creation failed for a retryable reason, will retry",
 				"domain", firstCategory.Domain, "variant", firstCategory.Variant, "cause", err.Error())
-			return ctrl.Result{RequeueAfter: r.getRequeueInterval()}, nil
+			return r.requeueForCertification(certification), nil
 		}
 		if _, ok := errors.AsType[*workflowCreateRejectedError](err); ok {
 			return ctrl.Result{}, err
@@ -332,7 +696,7 @@ func (r *CertificationReconciler) initializeCategoryStatuses(ctx context.Context
 		return ctrl.Result{}, fmt.Errorf("failed to update Certification status: %w", err)
 	}
 
-	return ctrl.Result{RequeueAfter: r.getRequeueInterval()}, nil
+	return r.requeueForCertification(certification), nil
 }
 
 // processNextCategory finds the first non-terminal category and either checks its
@@ -376,13 +740,13 @@ func (r *CertificationReconciler) processNextCategory(ctx context.Context, certi
 		workflowName, resolvedFabric, err = r.createWorkflowForCategory(ctx, certification, category)
 	}
 	if err != nil {
-		if errors.Is(err, errNoNodesMatch) && time.Since(certification.CreationTimestamp.Time) < nodeDiscoveryTimeout {
+		if errors.Is(err, errNoNodesMatch) && r.clock().Sub(certification.CreationTimestamp.Time) < nodeDiscoveryTimeout {
 			log.Info("No nodes match target yet, will retry", "domain", category.Domain, "variant", category.Variant)
 			if statusErr := r.setCertificationInProgress(ctx, certification, ReasonWaitingForNodes,
 				waitingForNodesMessage(certification)); statusErr != nil {
 				log.Error(statusErr, "Failed to record waiting-for-nodes status")
 			}
-			return ctrl.Result{RequeueAfter: r.getRequeueInterval()}, nil
+			return r.requeueForCertification(certification), nil
 		}
 		// A foreign Workflow holds the generated name: terminal, no retry, and
 		// the collision is never recorded so cleanup cannot touch the object.
@@ -423,7 +787,7 @@ func (r *CertificationReconciler) processNextCategory(ctx context.Context, certi
 			// status alone rather than taking the terminal path below.
 			log.Info("Workflow creation failed for a retryable reason, will retry",
 				"domain", category.Domain, "variant", category.Variant, "cause", err.Error())
-			return ctrl.Result{RequeueAfter: r.getRequeueInterval()}, nil
+			return r.requeueForCertification(certification), nil
 		}
 		if _, ok := errors.AsType[*workflowCreateRejectedError](err); ok {
 			return ctrl.Result{}, err
@@ -449,7 +813,7 @@ func (r *CertificationReconciler) processNextCategory(ctx context.Context, certi
 		return ctrl.Result{}, fmt.Errorf("failed to update Certification status: %w", err)
 	}
 
-	return ctrl.Result{RequeueAfter: r.getRequeueInterval()}, nil
+	return r.requeueForCertification(certification), nil
 }
 
 // checkActiveWorkflow fetches the active Workflow and updates the category status
@@ -501,7 +865,7 @@ func (r *CertificationReconciler) checkActiveWorkflow(ctx context.Context, certi
 		if err := r.workflowReader().Get(ctx, key, workflow); err == nil {
 			logf.FromContext(ctx).V(1).Info("Workflow not yet in cache; waiting",
 				"workflow", key.Name, "domain", catStatus.Domain, "variant", catStatus.Variant)
-			return ctrl.Result{RequeueAfter: r.getRequeueInterval()}, nil
+			return r.requeueForCertification(certification), nil
 		} else if !apierrors.IsNotFound(err) {
 			return ctrl.Result{}, fmt.Errorf("failed to confirm Workflow %s: %w", key.Name, err)
 		}
@@ -517,6 +881,17 @@ func (r *CertificationReconciler) checkActiveWorkflow(ctx context.Context, certi
 	// together with Failed (applyWorkflowValidationFailed), so the mirror only
 	// has to look here.
 	if cond := meta.FindStatusCondition(workflow.Status.Conditions, nvcrev1alpha1.WorkflowFailed); cond != nil && cond.Status == metav1.ConditionTrue {
+		if cond.Reason == ReasonRunDeadlineExceeded {
+			deadline, _, _ := certificationDeadline(certification)
+			if err := r.setCertificationFailed(ctx, certification, ReasonRunDeadlineExceeded,
+				certificationDeadlineExceededMessage(certification, deadline),
+				writeCategory(categoryStatusFailed),
+				failPendingCategoriesFrom(idx+1),
+				mirrorWorkflowValidationFailed(workflow, validationFailedCategoryName(certification, idx))); err != nil {
+				return ctrl.Result{}, fmt.Errorf("failed to update Certification status: %w", err)
+			}
+			return ctrl.Result{}, nil
+		}
 		if err := r.setCertificationInProgress(ctx, certification, ReasonWorkflowRunning,
 			fmt.Sprintf("Workflow for category %s/%s failed, advancing to next category", catStatus.Domain, catStatus.Variant),
 			writeCategory(categoryStatusFailed),
@@ -540,7 +915,7 @@ func (r *CertificationReconciler) checkActiveWorkflow(ctx context.Context, certi
 		"Certification in progress", writeCategory("")); err != nil {
 		return ctrl.Result{}, fmt.Errorf("failed to update Certification status: %w", err)
 	}
-	return ctrl.Result{RequeueAfter: r.getRequeueInterval()}, nil
+	return r.requeueForCertification(certification), nil
 }
 
 // finalizeCertification aggregates results when all categories are terminal and sets
@@ -555,8 +930,14 @@ func (r *CertificationReconciler) finalizeCertification(ctx context.Context, cer
 	}
 
 	if anyFailed {
-		if err := r.setCertificationFailed(ctx, certification, ReasonWorkflowFailed,
-			"One or more certification categories failed"); err != nil {
+		reason := ReasonWorkflowFailed
+		message := "One or more certification categories failed"
+		if r.anyCategoryWorkflowFailedWithReason(ctx, certification, ReasonRunDeadlineExceeded) {
+			deadline, _, _ := certificationDeadline(certification)
+			reason = ReasonRunDeadlineExceeded
+			message = certificationDeadlineExceededMessage(certification, deadline)
+		}
+		if err := r.setCertificationFailed(ctx, certification, reason, message); err != nil {
 			return ctrl.Result{}, fmt.Errorf("failed to update Certification status: %w", err)
 		}
 		return ctrl.Result{}, nil
@@ -567,6 +948,31 @@ func (r *CertificationReconciler) finalizeCertification(ctx context.Context, cer
 		return ctrl.Result{}, fmt.Errorf("failed to update Certification status: %w", err)
 	}
 	return ctrl.Result{}, nil
+}
+
+// anyCategoryWorkflowFailedWithReason reports whether any failed category's
+// Workflow has a WorkflowFailed condition carrying reason.
+func (r *CertificationReconciler) anyCategoryWorkflowFailedWithReason(
+	ctx context.Context, certification *nvcrev1alpha1.Certification, reason string,
+) bool {
+	for _, catStatus := range certification.Status.CategoryStatuses {
+		if catStatus.Status != categoryStatusFailed || catStatus.WorkflowRef == nil {
+			continue
+		}
+		ns := catStatus.WorkflowRef.Namespace
+		if ns == "" {
+			ns = certification.Namespace
+		}
+		wf := &nvcrev1alpha1.Workflow{}
+		if err := r.Get(ctx, client.ObjectKey{Namespace: ns, Name: catStatus.WorkflowRef.Name}, wf); err != nil {
+			continue
+		}
+		if cond := meta.FindStatusCondition(wf.Status.Conditions, nvcrev1alpha1.WorkflowFailed); cond != nil &&
+			cond.Status == metav1.ConditionTrue && cond.Reason == reason {
+			return true
+		}
+	}
+	return false
 }
 
 // DefaultEnableMNNVL is defined in helpers.go.
@@ -667,6 +1073,9 @@ func (r *CertificationReconciler) createWorkflowForCategory(
 	}
 
 	// --- 5. Create Workflow ---
+	if deadline, hasDeadline, err := certificationDeadline(certification); err == nil && hasDeadline {
+		workflowSpec.Orchestration.Execution.Deadline = &metav1.Time{Time: deadline}
+	}
 	workflowName := r.getWorkflowName(certification, category)
 	workflow := &nvcrev1alpha1.Workflow{
 		Name:      workflowName,
@@ -1610,6 +2019,17 @@ func mirrorWorkflowValidationFailed(workflow *nvcrev1alpha1.Workflow, category s
 func (r *CertificationReconciler) recoverIfWorkflowStillRunning(ctx context.Context, certification *nvcrev1alpha1.Certification) bool {
 	log := logf.FromContext(ctx)
 
+	// Never reopen a Certification whose run-level deadline has fired: once
+	// RunDeadlineExceeded is recorded (or the deadline has passed), no category
+	// may be moved back to InProgress (issue #521).
+	if cond := meta.FindStatusCondition(certification.Status.Conditions, nvcrev1alpha1.CertificationFailed); cond != nil &&
+		cond.Status == metav1.ConditionTrue && cond.Reason == ReasonRunDeadlineExceeded {
+		return false
+	}
+	if deadline, hasDeadline, err := certificationDeadline(certification); err == nil && hasDeadline && !r.clock().Before(deadline) {
+		return false
+	}
+
 	for i := range certification.Status.CategoryStatuses {
 		catStatus := &certification.Status.CategoryStatuses[i]
 		if catStatus.WorkflowRef == nil || catStatus.Status != categoryStatusFailed {
@@ -1662,13 +2082,13 @@ func (r *CertificationReconciler) isTerminal(certification *nvcrev1alpha1.Certif
 }
 
 // setCertificationSucceeded sets the Certification to Succeeded state.
-func (r *CertificationReconciler) setCertificationSucceeded(ctx context.Context, certification *nvcrev1alpha1.Certification, reason, message string) error {
-	return r.setExclusiveCondition(ctx, certification, nvcrev1alpha1.CertificationSucceeded, reason, message)
+func (r *CertificationReconciler) setCertificationSucceeded(ctx context.Context, certification *nvcrev1alpha1.Certification, reason, message string, extra ...func(*nvcrev1alpha1.Certification) bool) error {
+	return r.setExclusiveCondition(ctx, certification, nvcrev1alpha1.CertificationSucceeded, reason, message, extra...)
 }
 
 // setCertificationFailed sets the Certification to Failed state.
-func (r *CertificationReconciler) setCertificationFailed(ctx context.Context, certification *nvcrev1alpha1.Certification, reason, message string) error {
-	return r.setExclusiveCondition(ctx, certification, nvcrev1alpha1.CertificationFailed, reason, message)
+func (r *CertificationReconciler) setCertificationFailed(ctx context.Context, certification *nvcrev1alpha1.Certification, reason, message string, extra ...func(*nvcrev1alpha1.Certification) bool) error {
+	return r.setExclusiveCondition(ctx, certification, nvcrev1alpha1.CertificationFailed, reason, message, extra...)
 }
 
 // setExclusiveCondition sets one condition True and all others False (mutually

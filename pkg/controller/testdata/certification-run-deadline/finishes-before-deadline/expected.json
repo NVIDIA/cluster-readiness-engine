@@ -1,0 +1,176 @@
+{
+  "steps": [
+    {
+      "requeueAfter": "15s",
+      "conditions": [
+        {
+          "type": "InProgress",
+          "reason": "WorkflowCreated",
+          "message": "Created Workflow for category communication/nccl-all-gather (1 of 2)"
+        }
+      ],
+      "categories": [
+        {
+          "domain": "communication",
+          "variant": "nccl-all-gather",
+          "status": "InProgress",
+          "workflowRef": "cert-communication-nccl-a-b72c5"
+        },
+        {
+          "domain": "communication",
+          "variant": "nccl-all-reduce",
+          "status": "Pending",
+          "workflowRef": "\u003cnil\u003e"
+        }
+      ],
+      "workflows": [
+        {
+          "name": "cert-communication-nccl-a-b72c5",
+          "deadline": "2026-12-27T13:00:00Z"
+        }
+      ]
+    },
+    {
+      "requeueAfter": "50ms",
+      "conditions": [
+        {
+          "type": "InProgress",
+          "reason": "WorkflowRunning",
+          "message": "Workflow for category communication/nccl-all-gather succeeded, advancing to next category"
+        }
+      ],
+      "categories": [
+        {
+          "domain": "communication",
+          "variant": "nccl-all-gather",
+          "status": "Succeeded",
+          "workflowRef": "cert-communication-nccl-a-b72c5",
+          "succeededNodesRef": "wf0-succeeded"
+        },
+        {
+          "domain": "communication",
+          "variant": "nccl-all-reduce",
+          "status": "Pending",
+          "workflowRef": "\u003cnil\u003e"
+        }
+      ],
+      "workflows": [
+        {
+          "name": "cert-communication-nccl-a-b72c5",
+          "deadline": "2026-12-27T13:00:00Z"
+        }
+      ]
+    },
+    {
+      "requeueAfter": "15s",
+      "conditions": [
+        {
+          "type": "InProgress",
+          "reason": "WorkflowCreated",
+          "message": "Created Workflow for category communication/nccl-all-reduce (2 of 2)"
+        }
+      ],
+      "categories": [
+        {
+          "domain": "communication",
+          "variant": "nccl-all-gather",
+          "status": "Succeeded",
+          "workflowRef": "cert-communication-nccl-a-b72c5",
+          "succeededNodesRef": "wf0-succeeded"
+        },
+        {
+          "domain": "communication",
+          "variant": "nccl-all-reduce",
+          "status": "InProgress",
+          "workflowRef": "cert-communication-nccl-a-9db8e"
+        }
+      ],
+      "workflows": [
+        {
+          "name": "cert-communication-nccl-a-9db8e",
+          "deadline": "2026-12-27T13:00:00Z"
+        },
+        {
+          "name": "cert-communication-nccl-a-b72c5",
+          "deadline": "2026-12-27T13:00:00Z"
+        }
+      ]
+    },
+    {
+      "requeueAfter": "50ms",
+      "conditions": [
+        {
+          "type": "InProgress",
+          "reason": "WorkflowRunning",
+          "message": "Workflow for category communication/nccl-all-reduce succeeded, advancing to next category"
+        }
+      ],
+      "categories": [
+        {
+          "domain": "communication",
+          "variant": "nccl-all-gather",
+          "status": "Succeeded",
+          "workflowRef": "cert-communication-nccl-a-b72c5",
+          "succeededNodesRef": "wf0-succeeded"
+        },
+        {
+          "domain": "communication",
+          "variant": "nccl-all-reduce",
+          "status": "Succeeded",
+          "workflowRef": "cert-communication-nccl-a-9db8e",
+          "succeededNodesRef": "wf1-succeeded"
+        }
+      ],
+      "workflows": [
+        {
+          "name": "cert-communication-nccl-a-9db8e",
+          "deadline": "2026-12-27T13:00:00Z"
+        },
+        {
+          "name": "cert-communication-nccl-a-b72c5",
+          "deadline": "2026-12-27T13:00:00Z"
+        }
+      ]
+    },
+    {
+      "requeueAfter": "0s",
+      "conditions": [
+        {
+          "type": "Succeeded",
+          "reason": "AllWorkflowsSucceeded",
+          "message": "All certification categories completed successfully"
+        }
+      ],
+      "categories": [
+        {
+          "domain": "communication",
+          "variant": "nccl-all-gather",
+          "status": "Succeeded",
+          "workflowRef": "cert-communication-nccl-a-b72c5",
+          "succeededNodesRef": "wf0-succeeded"
+        },
+        {
+          "domain": "communication",
+          "variant": "nccl-all-reduce",
+          "status": "Succeeded",
+          "workflowRef": "cert-communication-nccl-a-9db8e",
+          "succeededNodesRef": "wf1-succeeded"
+        }
+      ],
+      "workflows": [
+        {
+          "name": "cert-communication-nccl-a-9db8e",
+          "deadline": "2026-12-27T13:00:00Z"
+        },
+        {
+          "name": "cert-communication-nccl-a-b72c5",
+          "deadline": "2026-12-27T13:00:00Z"
+        }
+      ]
+    }
+  ],
+  "events": [
+    "Normal WorkflowCreated Created Workflow for category communication/nccl-all-gather (1 of 2)",
+    "Normal AllWorkflowsSucceeded All certification categories completed successfully"
+  ]
+}

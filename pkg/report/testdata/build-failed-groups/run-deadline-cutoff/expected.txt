@@ -1,0 +1,93 @@
+
+╔════════════════════════════════════════════════════════════════╗
+║                      Certification Report                      ║
+╚════════════════════════════════════════════════════════════════╝
+
+  Name:      cert-deadline
+  Platform:  onprem
+  GPU:       h100
+  Nodes:     2
+
+┌────────────────────────────────────────────────────────────────┐
+│  communication/nccl-all-reduce                                 │
+├────────────────────────────────────────────────────────────────┤
+│  Status:    Failed                                             │
+│  Reason:    Workflow terminated: Certification run deadline ...│
+│  Runtime:   30m 0s                                             │
+│  Scale:     intra-node                                         │
+│  Nodes/Job: 1                                                  │
+│  Jobs:      2                                                  │
+│                                                                │
+│  Failed Groups:                                                │
+│      ✗  group-0 (1 nodes)                                      │
+│         Job terminated: Certification run deadline exceeded    │
+│           - node001                                            │
+│      ✗  group-1 (1 nodes)                                      │
+│         Workflow terminated: Certification run deadline (20... │
+│           - node002                                            │
+└────────────────────────────────────────────────────────────────┘
+
+┌────────────────────────────────────────────────────────────────┐
+│  training/nemotron5-8b                                         │
+├────────────────────────────────────────────────────────────────┤
+│  Status:    Failed                                             │
+│  Reason:    Certification run deadline (30m, at 2026-12-27T1...│
+└────────────────────────────────────────────────────────────────┘
+
+┌────────────────────────────────────────────────────────────────┐
+│  Summary                                                       │
+├────────────────────────────────────────────────────────────────┤
+│  Categories:   0/2 passed                                      │
+│  Failed Nodes: none                                            │
+│  Result:       FAILED                                          │
+│  Reason:       Certification run deadline (30m, at 2026-12-27T1│
+│                2:30:00Z) exceeded                              │
+└────────────────────────────────────────────────────────────────┘
+
+--- results.json ---
+{
+  "name": "cert-deadline",
+  "platform": "onprem",
+  "gpu": "h100",
+  "totalNodes": 2,
+  "categories": [
+    {
+      "domain": "communication",
+      "variant": "nccl-all-reduce",
+      "status": "Failed",
+      "failureReason": "Workflow terminated: Certification run deadline (2026-12-27T12:30:00Z) exceeded",
+      "runtime": "30m 0s",
+      "runtimeSeconds": 1800,
+      "testScale": "intra-node",
+      "nodesPerJob": 1,
+      "jobs": 2,
+      "failedGroups": [
+        {
+          "name": "group-0",
+          "nodeCount": 1,
+          "nodes": [
+            "node001"
+          ],
+          "reason": "Job terminated: Certification run deadline exceeded"
+        },
+        {
+          "name": "group-1",
+          "nodeCount": 1,
+          "nodes": [
+            "node002"
+          ],
+          "reason": "Workflow terminated: Certification run deadline (2026-12-27T12:30:00Z) exceeded"
+        }
+      ]
+    },
+    {
+      "domain": "training",
+      "variant": "nemotron5-8b",
+      "status": "Failed",
+      "failureReason": "Certification run deadline (30m, at 2026-12-27T12:30:00Z) exceeded"
+    }
+  ],
+  "failedNodes": [],
+  "result": "FAILED",
+  "failureReason": "Certification run deadline (30m, at 2026-12-27T12:30:00Z) exceeded"
+}

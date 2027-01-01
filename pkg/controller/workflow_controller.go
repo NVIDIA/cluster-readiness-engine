@@ -236,56 +236,40 @@ func (r *WorkflowReconciler) reconcileJob(ctx context.Context, workflow *nvcrev1
 	// write access it needs waits here, before discovery, so a wait does not
 	// re-run discovery and re-emit its events on every requeue.
 	if orch.TotalGroups == 0 {
+		if r.isDeadlineExceeded(workflow) {
+			return ctrl.Result{}, r.setWorkflowFailed(ctx, workflow, ReasonRunDeadlineExceeded,
+				workflowDeadlineExceededMessage(workflow))
+		}
 		if result, stop, err := r.gateNamespaceAccess(ctx, workflow); stop || err != nil {
-			return result, err
+			return r.clampRequeueToDeadline(workflow, result), err
 		}
 		return r.discoverAndPartition(ctx, workflow, orch)
+	}
+
+	// Past the run deadline, terminate running Jobs before any namespace-access
+	// wait. A denied node-result write must not leave a Job running past expiry;
+	// Job status updates and workload deletion still proceed while access is
+	// denied for other writes (issue #521).
+	if r.isDeadlineExceeded(workflow) && r.hasRunningGroups(orch) {
+		return r.requeueAfterForbiddenWrite(ctx, workflow)(r.updateStatusFromJobs(ctx, workflow))
 	}
 
 	// A Workflow already waiting for access stays waiting until the check
 	// passes, whichever write sent it there.
 	if namespaceAccessWaiting(workflow) {
+		if r.isDeadlineExceeded(workflow) {
+			return r.requeueAfterForbiddenWrite(ctx, workflow)(r.failWorkflowForDeadline(ctx, workflow, orch))
+		}
 		if result, stop, err := r.gateNamespaceAccess(ctx, workflow); stop || err != nil {
-			return result, err
+			return r.clampRequeueToDeadline(workflow, result), err
 		}
 	}
 
 	// Re-apply overrides on subsequent reconciles using cached detection results.
 	// ensureWorkflowDependencies is called here for idempotency (already created
 	// inside discoverAndPartition, but guards against partial failures).
-	if err := r.ensureWorkflowDependencies(ctx, workflow); err != nil {
-		log := logf.FromContext(ctx)
-		if result, stop, waitErr := r.awaitAccessOnForbidden(ctx, workflow, err,
-			applyDependencyRefs(workflow.Status.DependencyRefs)); stop {
-			return result, waitErr
-		}
-		log.Error(err, "Failed to create dependencies")
-		reason := ReasonDependencyCreationError
-		message := fmt.Sprintf("Failed to create dependency: %v", err)
-		var collision *nameCollisionError
-		terminal := errors.As(err, &collision)
-		if terminal {
-			// A foreign object holds the dependency's name: terminal, no retry.
-			reason = collision.Reason
-			message = err.Error()
-		}
-		// Persist refs for dependencies created before the failure so the
-		// finalizer can clean them up (conflict-safe via the extra func).
-		if statusErr := r.setWorkflowFailed(ctx, workflow, reason, message,
-			applyDependencyRefs(workflow.Status.DependencyRefs)); statusErr != nil {
-			log.Error(statusErr, "Failed to update Workflow status after dependency failure")
-			// setWorkflowFailed already retries conflicts, so a surviving error
-			// is a real write failure. On the terminal path nothing else would
-			// requeue: return the error so the Failed status (and the refs it
-			// persists) is retried rather than silently dropped.
-			if terminal {
-				return ctrl.Result{}, statusErr
-			}
-		}
-		if terminal {
-			return ctrl.Result{}, nil
-		}
-		return ctrl.Result{}, err
+	if result, stop, err := r.reconcileWorkflowDependencies(ctx, workflow); stop || err != nil {
+		return result, err
 	}
 
 	// Observing groups and completing an iteration write node results. A
@@ -321,15 +305,66 @@ func (r *WorkflowReconciler) reconcileJob(ctx context.Context, workflow *nvcrev1
 		return r.requeueAfterForbiddenWrite(ctx, workflow)(r.handleIterationComplete(ctx, workflow, orch))
 	}
 
+	// Past the run deadline, start no new groups. Recover any Job that was
+	// created before its group status write landed, then fail remaining
+	// Pending groups without launching them.
+	if r.isDeadlineExceeded(workflow) {
+		return r.requeueAfterForbiddenWrite(ctx, workflow)(r.failWorkflowForDeadline(ctx, workflow, orch))
+	}
+
 	// Launching creates job-scoped dependencies and the Job's TrainJob, so the
 	// access check runs again first. It covers retries and iteration rollover,
 	// long after discovery ran, and answers from its cache in between.
 	if result, stop, err := r.gateNamespaceAccess(ctx, workflow); stop || err != nil {
-		return result, err
+		return r.clampRequeueToDeadline(workflow, result), err
 	}
 
 	// Launch pending groups respecting maxConcurrent and overflow constraints
 	return r.launchPendingGroups(ctx, workflow, orch)
+}
+
+// reconcileWorkflowDependencies ensures Workflow-scoped dependencies exist,
+// translating forbidden writes into a namespace-access wait and terminal name
+// collisions into a Failed Workflow condition.
+func (r *WorkflowReconciler) reconcileWorkflowDependencies(
+	ctx context.Context, workflow *nvcrev1alpha1.Workflow,
+) (ctrl.Result, bool, error) {
+	err := r.ensureWorkflowDependencies(ctx, workflow)
+	if err == nil {
+		return ctrl.Result{}, false, nil
+	}
+	log := logf.FromContext(ctx)
+	if result, stop, waitErr := r.awaitAccessOnForbidden(ctx, workflow, err,
+		applyDependencyRefs(workflow.Status.DependencyRefs)); stop {
+		return result, true, waitErr
+	}
+	log.Error(err, "Failed to create dependencies")
+	reason := ReasonDependencyCreationError
+	message := fmt.Sprintf("Failed to create dependency: %v", err)
+	var collision *nameCollisionError
+	terminal := errors.As(err, &collision)
+	if terminal {
+		// A foreign object holds the dependency's name: terminal, no retry.
+		reason = collision.Reason
+		message = err.Error()
+	}
+	// Persist refs for dependencies created before the failure so the
+	// finalizer can clean them up (conflict-safe via the extra func).
+	if statusErr := r.setWorkflowFailed(ctx, workflow, reason, message,
+		applyDependencyRefs(workflow.Status.DependencyRefs)); statusErr != nil {
+		log.Error(statusErr, "Failed to update Workflow status after dependency failure")
+		// setWorkflowFailed already retries conflicts, so a surviving error
+		// is a real write failure. On the terminal path nothing else would
+		// requeue: return the error so the Failed status (and the refs it
+		// persists) is retried rather than silently dropped.
+		if terminal {
+			return ctrl.Result{}, true, statusErr
+		}
+	}
+	if terminal {
+		return ctrl.Result{}, true, nil
+	}
+	return ctrl.Result{}, true, err
 }
 
 // groupAwaitingWorkload reports whether a running group's Job has not created
@@ -1322,6 +1357,189 @@ func (r *WorkflowReconciler) isJobTimedOut(workflow *nvcrev1alpha1.Workflow, g *
 	return time.Since(g.StartTime.Time) > timeout.Duration
 }
 
+// workflowDeadline returns the Workflow's absolute run deadline if configured.
+func workflowDeadline(workflow *nvcrev1alpha1.Workflow) (time.Time, bool) {
+	d := workflow.Spec.Orchestration.Execution.Deadline
+	if d == nil || d.IsZero() {
+		return time.Time{}, false
+	}
+	return d.Time, true
+}
+
+// isDeadlineExceeded reports whether the Workflow carries a run-level deadline
+// and the current time is at or past it.
+func (r *WorkflowReconciler) isDeadlineExceeded(workflow *nvcrev1alpha1.Workflow) bool {
+	deadline, ok := workflowDeadline(workflow)
+	if !ok {
+		return false
+	}
+	return !r.clock().Before(deadline)
+}
+
+// clampRequeueToDeadline caps result.RequeueAfter so a Workflow with a run
+// deadline reconciles promptly when the deadline arrives instead of polling
+// past it.
+func (r *WorkflowReconciler) clampRequeueToDeadline(workflow *nvcrev1alpha1.Workflow, result ctrl.Result) ctrl.Result {
+	if result.RequeueAfter <= 0 {
+		return result
+	}
+	deadline, ok := workflowDeadline(workflow)
+	if !ok {
+		return result
+	}
+	remaining := deadline.Sub(r.clock())
+	// Once the deadline has passed, keep the caller's requeue interval.
+	// Replacing it with requeueImmediate (50ms) would poll about twenty times
+	// a second for the whole pod-drain or seal wait. The pre-expiry arm below
+	// still wakes the Workflow at the deadline rather than one interval late.
+	if remaining <= 0 {
+		return result
+	}
+	if remaining < result.RequeueAfter {
+		result.RequeueAfter = remaining
+	}
+	return result
+}
+
+func (r *WorkflowReconciler) requeueForWorkflow(workflow *nvcrev1alpha1.Workflow) ctrl.Result {
+	return r.clampRequeueToDeadline(workflow, ctrl.Result{RequeueAfter: r.getJobRequeueInterval()})
+}
+
+func workflowDeadlineExceededMessage(workflow *nvcrev1alpha1.Workflow) string {
+	if deadline, ok := workflowDeadline(workflow); ok {
+		return fmt.Sprintf("Workflow terminated: Certification run deadline (%s) exceeded",
+			deadline.UTC().Format(time.RFC3339))
+	}
+	return "Workflow terminated: Certification run deadline exceeded"
+}
+
+func markPendingGroupsFailed(orch *nvcrev1alpha1.OrchestrationStatus, now time.Time) *nvcrev1alpha1.OrchestrationStatus {
+	ts := metav1.NewTime(now)
+	for i := range orch.Groups {
+		if orch.Groups[i].Phase == nvcrev1alpha1.GroupPending {
+			orch.Groups[i].Phase = nvcrev1alpha1.GroupFailed
+			orch.Groups[i].CompletionTime = &ts
+		}
+	}
+	return orch
+}
+
+// failWorkflowForDeadline marks any remaining Pending groups Failed without
+// launching them, records succeeded nodes from completed groups, and marks the
+// Workflow Failed with ReasonRunDeadlineExceeded. Jobs and dependencies stay
+// intact until the Certification deletes the Workflow, keeping results
+// readable by `nvcrectl certification report`.
+//
+// Before failing Pending groups it recovers Jobs that were created but never
+// recorded on group status (Create succeeded, status write lost). Those Jobs
+// are adopted and failed through the deadline path so a terminal Workflow does
+// not leave them running with nothing reconciling them (issue #521).
+func (r *WorkflowReconciler) failWorkflowForDeadline(
+	ctx context.Context,
+	workflow *nvcrev1alpha1.Workflow,
+	orch *nvcrev1alpha1.OrchestrationStatus,
+) (ctrl.Result, error) {
+	if adopted, err := r.adoptOrphanedDeadlineJobs(ctx, workflow, orch); err != nil {
+		return ctrl.Result{}, err
+	} else if adopted {
+		// Persist the adopted JobRefs and group phases. An adopted Job may
+		// still be draining; keep reconciling until groups are terminal, then
+		// return here to fail the Workflow.
+		if err := r.setWorkflowInProgress(ctx, workflow, ReasonRunDeadlineExceeded,
+			workflowDeadlineExceededMessage(workflow), applyOrchestration(orch),
+			applySucceededNodesRef(workflow.Status.SucceededNodesRef),
+			applyFailedNodesRef(workflow.Status.FailedNodesRef)); err != nil {
+			return ctrl.Result{}, err
+		}
+		return r.requeueForWorkflow(workflow), nil
+	}
+
+	log := logf.FromContext(ctx)
+	for i := range orch.Groups {
+		if r.refreshComponentSeal(ctx, &orch.Groups[i]) {
+			log.V(1).Info("Refreshed component seal before run-deadline failure",
+				"group", orch.Groups[i].Name)
+		}
+		if err := reconcileRetainedSeals(ctx, r.Client, string(workflow.UID),
+			componentShardNamespace(workflow), &orch.Groups[i]); err != nil {
+			log.Error(err, "Could not confirm a group's surviving component result shards before deadline failure; holding rather than freezing overstated totals")
+			return ctrl.Result{RequeueAfter: r.getJobRequeueInterval()}, nil
+		}
+		if err := reconcileUnverifiedSeal(ctx, r.Client, string(workflow.UID),
+			componentShardNamespace(workflow), &orch.Groups[i]); err != nil {
+			log.Error(err, "Could not confirm a group's component result shards before deadline failure; holding rather than publishing an unconfirmed count")
+			return ctrl.Result{RequeueAfter: r.getJobRequeueInterval()}, nil
+		}
+	}
+
+	markPendingGroupsFailed(orch, r.clock())
+
+	if err := r.nodeResultsWriteError(ctx, workflow, r.recordSucceededNodes(ctx, workflow, succeededNodesForWorkflow(workflow)),
+		"Failed to record succeeded nodes to ConfigMap"); err != nil {
+		return ctrl.Result{}, err
+	}
+
+	extras := []func(*nvcrev1alpha1.Workflow) bool{
+		applySucceededNodesRef(workflow.Status.SucceededNodesRef),
+		applyFailedNodesRef(workflow.Status.FailedNodesRef),
+		applyOrchestration(orch),
+	}
+	if r.hasValidationFailures(ctx, workflow) {
+		extras = append(extras, applyWorkflowValidationFailed(
+			"One or more Jobs failed performance threshold validation"))
+	}
+
+	return ctrl.Result{}, r.setWorkflowFailed(ctx, workflow, ReasonRunDeadlineExceeded,
+		workflowDeadlineExceededMessage(workflow), extras...)
+}
+
+// adoptOrphanedDeadlineJobs finds Jobs that this Workflow already created for
+// Pending groups (Create succeeded, group status write lost) and fails them
+// through the deadline path. Returns adopted=true when at least one group was
+// moved to Running so the caller requeues for drain.
+func (r *WorkflowReconciler) adoptOrphanedDeadlineJobs(
+	ctx context.Context,
+	workflow *nvcrev1alpha1.Workflow,
+	orch *nvcrev1alpha1.OrchestrationStatus,
+) (bool, error) {
+	log := logf.FromContext(ctx)
+	adopted := false
+	now := metav1.NewTime(r.clock())
+	for i := range orch.Groups {
+		g := &orch.Groups[i]
+		if g.Phase != nvcrev1alpha1.GroupPending || g.JobRef != nil {
+			continue
+		}
+		jobName := r.getGroupJobName(workflow, g.Name, orch.CurrentIteration, g.Retries)
+		job := &nvcrev1alpha1.Job{}
+		if err := r.jobReader().Get(ctx, client.ObjectKey{Namespace: workflow.Namespace, Name: jobName}, job); err != nil {
+			if apierrors.IsNotFound(err) {
+				continue
+			}
+			return false, fmt.Errorf("failed to look up orphaned Job %s for deadline recovery: %w", jobName, err)
+		}
+		if !metav1.IsControlledBy(job, workflow) {
+			continue
+		}
+		log.Info("Adopting orphaned Job before run-deadline failure", "group", g.Name, "job", jobName)
+		g.Phase = nvcrev1alpha1.GroupRunning
+		g.JobRef = &nvcrev1alpha1.WorkloadReference{
+			APIVersion: nvcrev1alpha1.GroupVersion.String(),
+			Kind:       kindJob,
+			Name:       job.Name,
+			Namespace:  job.Namespace,
+		}
+		if g.StartTime == nil {
+			g.StartTime = &now
+		}
+		if _, err := r.failJobForDeadline(ctx, workflow, orch, g, job); err != nil {
+			return false, err
+		}
+		adopted = true
+	}
+	return adopted, nil
+}
+
 // schedulingBlockedMessage returns "job <name> scheduling blocked: <reason>"
 // when the Job's InProgress condition carries WorkloadSchedulingBlocked, or
 // "" otherwise. The Job condition message already relays the scheduler's
@@ -1437,6 +1655,12 @@ func (r *WorkflowReconciler) launchPendingGroups(ctx context.Context, workflow *
 			continue
 		}
 
+		// Past the run deadline, start no new groups. Pending groups stay
+		// Pending and fail on a later pass once running groups drain.
+		if r.isDeadlineExceeded(workflow) {
+			break
+		}
+
 		refsBefore := len(workflow.Status.DependencyRefs)
 		if err := r.createJobForGroup(ctx, workflow, g, orch); err != nil {
 			if errors.Is(err, errDependencyNotReady) {
@@ -1454,6 +1678,15 @@ func (r *WorkflowReconciler) launchPendingGroups(ctx context.Context, workflow *
 					"group", g.Name, "reason", err.Error())
 				workflow.Status.DependencyRefs = workflow.Status.DependencyRefs[:refsBefore]
 				continue
+			}
+			// Deadline passed while creating this group's dependencies. Drop
+			// the incomplete refs, leave the group Pending, and stop launching
+			// so the deadline path can fail remaining groups.
+			if errors.Is(err, errRunDeadlineExceeded) {
+				logf.FromContext(ctx).Info("Run deadline exceeded before Job create; leaving group pending",
+					"group", g.Name)
+				workflow.Status.DependencyRefs = workflow.Status.DependencyRefs[:refsBefore]
+				break
 			}
 			// A name collision with a foreign Job or dependency is terminal:
 			// retrying cannot succeed while the foreign object holds the name,
@@ -1534,7 +1767,7 @@ func (r *WorkflowReconciler) launchPendingGroups(ctx context.Context, workflow *
 		}
 	}
 
-	return ctrl.Result{RequeueAfter: r.getJobRequeueInterval()}, nil
+	return r.requeueForWorkflow(workflow), nil
 }
 
 // failLaunchRejected fails the Workflow for a launch write that admission or
@@ -1707,6 +1940,12 @@ func (r *WorkflowReconciler) createJobForGroup(ctx context.Context, workflow *nv
 		return fmt.Errorf("failed to set owner reference on Job: %w", err)
 	}
 
+	// Expiry during dependency writes must not create a new Job. Leave the
+	// group Pending for the existing deadline handling on a later reconcile.
+	if r.isDeadlineExceeded(workflow) {
+		return errRunDeadlineExceeded
+	}
+
 	log.Info("Creating Job for group", "name", jobName, "group", group.Name, "iteration", orch.CurrentIteration)
 	if err := r.createOrAdoptJob(ctx, workflow, job); err != nil {
 		return &jobCreateError{err: err}
@@ -1842,6 +2081,38 @@ func (r *WorkflowReconciler) failTimedOutJob(
 	g *nvcrev1alpha1.GroupStatus,
 	job *nvcrev1alpha1.Job,
 ) (groupOutcome, error) {
+	timeoutMsg := "Job exceeded timeoutPerJob"
+	if job.Status.SchedulingBlockedSince != nil {
+		timeoutMsg = "Job exceeded timeoutPerJob while its pods were unschedulable"
+	}
+	return r.failJobWithTimeout(ctx, workflow, orch, g, job, ReasonJobTimedOut, timeoutMsg)
+}
+
+// failJobForDeadline marks a running Job failed because its owning
+// Certification's run deadline was exceeded, through the same timeout,
+// node-attribution, and pod-drain path that timeoutPerJob uses (issue #521).
+func (r *WorkflowReconciler) failJobForDeadline(
+	ctx context.Context,
+	workflow *nvcrev1alpha1.Workflow,
+	orch *nvcrev1alpha1.OrchestrationStatus,
+	g *nvcrev1alpha1.GroupStatus,
+	job *nvcrev1alpha1.Job,
+) (groupOutcome, error) {
+	timeoutMsg := "Job terminated: Certification run deadline exceeded"
+	if job.Status.SchedulingBlockedSince != nil {
+		timeoutMsg = "Job terminated: Certification run deadline exceeded while its pods were unschedulable"
+	}
+	return r.failJobWithTimeout(ctx, workflow, orch, g, job, ReasonRunDeadlineExceeded, timeoutMsg)
+}
+
+func (r *WorkflowReconciler) failJobWithTimeout(
+	ctx context.Context,
+	workflow *nvcrev1alpha1.Workflow,
+	orch *nvcrev1alpha1.OrchestrationStatus,
+	g *nvcrev1alpha1.GroupStatus,
+	job *nvcrev1alpha1.Job,
+	reason, timeoutMsg string,
+) (groupOutcome, error) {
 	// Capture logs from running pods BEFORE deleting the workload.
 	// For MPI tests, the launcher pod has the actual NCCL output.
 	r.captureTimeoutLog(ctx, job)
@@ -1851,19 +2122,16 @@ func (r *WorkflowReconciler) failTimedOutJob(
 	// must fail the reconcile rather than overwrite a concurrent
 	// Job-tier verdict (ADR-086 decision B, ADR-080 decision 3).
 	before := append([]metav1.Condition(nil), job.Status.Conditions...)
-	timeoutMsg := "Job exceeded timeoutPerJob"
-	if job.Status.SchedulingBlockedSince != nil {
-		timeoutMsg = "Job exceeded timeoutPerJob while its pods were unschedulable"
-	}
 	applyExclusiveConditions(&job.Status.Conditions,
 		[]string{nvcrev1alpha1.JobInProgress, nvcrev1alpha1.JobSucceeded, nvcrev1alpha1.JobFailed},
-		nvcrev1alpha1.JobFailed, ReasonJobTimedOut, timeoutMsg, job.Generation)
+		nvcrev1alpha1.JobFailed, reason, timeoutMsg, job.Generation)
 	// Attribute the timeout to the group's nodes. This path writes the Job
 	// status directly rather than going through setJobFailed, which is the only
 	// other place a failing Job seeds FailedNodes, so without this a timed-out
 	// certification reports no failed nodes at all (ADR-099). The reason is
 	// WorkloadFailed because the enum has no timeout value; the condition above
-	// carries ReasonJobTimedOut, the same split the threshold path already makes.
+	// carries ReasonJobTimedOut or ReasonRunDeadlineExceeded, the same split the
+	// threshold path already makes.
 	//
 	// A job that timed out while its pods were unschedulable is excluded. The
 	// workload never ran on those nodes, and the Job tier already treats
@@ -1891,8 +2159,8 @@ func (r *WorkflowReconciler) failTimedOutJob(
 	// behind the pod-drain barrier (issue #121). Routing both the
 	// no-pods and the pods-draining timeout completions through
 	// one path keeps the side effects identical regardless of
-	// drain timing; the ReasonJobTimedOut condition set above
-	// keeps the job from being retried on either pass.
+	// drain timing; the timeout reason set above keeps the job
+	// from being retried on either pass.
 	return r.completeTerminalGroup(ctx, workflow, orch, g, job, getJobTerminalState(job))
 }
 
@@ -2049,7 +2317,7 @@ func (r *WorkflowReconciler) updateStatusFromJobs(ctx context.Context, workflow 
 		return ctrl.Result{RequeueAfter: requeueImmediate}, nil
 	}
 	// Requeue to check for more pending groups to launch or iteration completion
-	return ctrl.Result{RequeueAfter: r.getJobRequeueInterval()}, nil
+	return r.requeueForWorkflow(workflow), nil
 }
 
 // groupOutcome is what one pass of observeRunningGroup concluded about a group.
@@ -2127,6 +2395,15 @@ func (r *WorkflowReconciler) observeRunningGroup(
 	backfilled := r.backfillGroupNodes(ctx, workflow, orch, g, job.Namespace, job.Name, ts.terminal)
 
 	if !ts.terminal {
+		if r.isDeadlineExceeded(workflow) {
+			log.Info("Run deadline exceeded, terminating workload", "group", g.Name, "job", ref.Name)
+			r.backfillGroupNodes(ctx, workflow, orch, g, job.Namespace, job.Name, true)
+			outcome, err = r.failJobForDeadline(ctx, workflow, orch, g, job)
+			if err != nil {
+				return 0, "", err
+			}
+			return outcome, "", nil
+		}
 		if r.isJobTimedOut(workflow, g, job) {
 			log.Info("Job timed out, terminating workload", "group", g.Name, "job", ref.Name)
 			// The timeout ends the group, so this is the last chance to record
@@ -2152,8 +2429,21 @@ func (r *WorkflowReconciler) observeRunningGroup(
 
 	// Keep the group running until the Job controller finishes threshold
 	// evaluation (ValidationFailed=True/False). Measurement collection and
-	// CEL evaluation happen only in the Job controller.
+	// CEL evaluation happen only in the Job controller. Past the run deadline
+	// an unknown verdict must not become a pass: fail the Job with
+	// ReasonRunDeadlineExceeded instead of completing the group as Succeeded
+	// (issue #521).
 	if ts.succeeded && isJobAwaitingThresholdEvaluation(job) {
+		if r.isDeadlineExceeded(workflow) {
+			log.Info("Run deadline exceeded while awaiting threshold evaluation",
+				"group", g.Name, "job", ref.Name)
+			r.backfillGroupNodes(ctx, workflow, orch, g, job.Namespace, job.Name, true)
+			outcome, err = r.failJobForDeadline(ctx, workflow, orch, g, job)
+			if err != nil {
+				return 0, "", err
+			}
+			return outcome, "", nil
+		}
 		log.V(1).Info("Waiting for job threshold evaluation", "group", g.Name, "job", ref.Name)
 		if backfilled {
 			return groupChanged, "", nil
@@ -2418,11 +2708,13 @@ func (r *WorkflowReconciler) completeTerminalGroup(
 		}
 	}
 
-	// Retry unless the budget is spent. Timed-out jobs are excluded: the
-	// timeout path terminates them for good, and without the exclusion a
-	// timed-out job re-entering here during the pod-drain wait would be retried.
+	// Retry unless the budget is spent. Timed-out jobs and Workflows past their
+	// run deadline are excluded: the timeout path terminates them for good, and
+	// without the exclusion a timed-out job re-entering here during the pod-drain
+	// wait would be retried.
 	retryLimit := workflow.Spec.Orchestration.Execution.RetryFailedGroups
-	retry := jobFailed && retryLimit > 0 && g.Retries < retryLimit && !isJobTimedOutFailure(job)
+	retry := jobFailed && retryLimit > 0 && g.Retries < retryLimit &&
+		!isJobTimedOutFailure(job) && !r.isDeadlineExceeded(workflow)
 
 	// Spending a retry is decided from this group's cached state, so confirm it
 	// before touching anything: if the API server already has the group past
@@ -2518,7 +2810,8 @@ func getJobTerminalState(job *nvcrev1alpha1.Job) jobTerminalState {
 // drain (issue #121) instead of completing inside the timeout branch.
 func isJobTimedOutFailure(job *nvcrev1alpha1.Job) bool {
 	c := meta.FindStatusCondition(job.Status.Conditions, nvcrev1alpha1.JobFailed)
-	return c != nil && c.Status == metav1.ConditionTrue && c.Reason == ReasonJobTimedOut
+	return c != nil && c.Status == metav1.ConditionTrue &&
+		(c.Reason == ReasonJobTimedOut || c.Reason == ReasonRunDeadlineExceeded)
 }
 
 // handleIterationComplete handles the transition when all groups in the current iteration are terminal.
@@ -2603,6 +2896,17 @@ func (r *WorkflowReconciler) handleIterationComplete(ctx context.Context, workfl
 	orch.CompletedIterations++
 	log.Info("Iteration completed", "iteration", orch.CompletedIterations,
 		"total", effectiveIterations(workflow.Spec.Orchestration))
+
+	// Past the run deadline, stop before publishing success or advancing to
+	// another diagnose round / repeatCount iteration. Collect the current
+	// diagnose round's validated outcomes first so HealthyNodes still records
+	// groups that already passed (skipping any whose bandwidth is still pending).
+	if r.isDeadlineExceeded(workflow) {
+		if workflow.Spec.Orchestration.Diagnose != nil && orch.Diagnose != nil {
+			_, _ = r.collectDiagnoseRoundResults(ctx, workflow, orch, orch.Diagnose)
+		}
+		return r.failWorkflowForDeadline(ctx, workflow, orch)
+	}
 
 	// Diagnose mode: advance through screening → bisection → confirmation stages.
 	if workflow.Spec.Orchestration.Diagnose != nil {
@@ -3211,19 +3515,20 @@ func (r *WorkflowReconciler) setFinalStatus(ctx context.Context, workflow *nvcre
 	failedGroups := r.countFailedGroups(workflow)
 
 	if failedGroups > 0 {
+		isDeadline := r.hasDeadlineExceededFailures(ctx, workflow)
 		isHardware := r.hasHardwareFailures(ctx, workflow)
 		hasValidation := r.hasValidationFailures(ctx, workflow)
 
 		reason := ReasonIterationsFailed
-		if isHardware {
+		msg := fmt.Sprintf("%d groups failed across %d iterations", failedGroups, totalIter)
+		if isDeadline {
+			reason = ReasonRunDeadlineExceeded
+			msg = workflowDeadlineExceededMessage(workflow)
+		} else if isHardware {
 			reason = ReasonJobHardwareFailed
+			msg += "; hardware failures occurred on one or more nodes"
 		} else if hasValidation {
 			reason = ReasonJobValidationFailed
-		}
-
-		msg := fmt.Sprintf("%d groups failed across %d iterations", failedGroups, totalIter)
-		if isHardware {
-			msg += "; hardware failures occurred on one or more nodes"
 		}
 
 		if err := r.nodeResultsWriteError(ctx, workflow, r.recordSucceededNodes(ctx, workflow, succeededNodesForWorkflow(workflow)),
@@ -3295,6 +3600,32 @@ func (r *WorkflowReconciler) hasValidationFailures(ctx context.Context, workflow
 // hasHardwareFailures checks if any failed group's Job has the HardwareFailed condition.
 func (r *WorkflowReconciler) hasHardwareFailures(ctx context.Context, workflow *nvcrev1alpha1.Workflow) bool {
 	return r.anyFailedGroupJobHasCondition(ctx, workflow, nvcrev1alpha1.JobHardwareFailed)
+}
+
+// hasDeadlineExceededFailures checks if any failed group's Job has a Failed
+// condition with ReasonRunDeadlineExceeded.
+func (r *WorkflowReconciler) hasDeadlineExceededFailures(ctx context.Context, workflow *nvcrev1alpha1.Workflow) bool {
+	if workflow.Status.Orchestration == nil {
+		return false
+	}
+	for _, g := range workflow.Status.Orchestration.Groups {
+		if g.Phase != nvcrev1alpha1.GroupFailed || g.JobRef == nil {
+			continue
+		}
+		ns := g.JobRef.Namespace
+		if ns == "" {
+			ns = workflow.Namespace
+		}
+		job := &nvcrev1alpha1.Job{}
+		if err := r.Get(ctx, client.ObjectKey{Namespace: ns, Name: g.JobRef.Name}, job); err != nil {
+			continue
+		}
+		if c := meta.FindStatusCondition(job.Status.Conditions, nvcrev1alpha1.JobFailed); c != nil &&
+			c.Status == metav1.ConditionTrue && c.Reason == ReasonRunDeadlineExceeded {
+			return true
+		}
+	}
+	return false
 }
 
 // anyFailedGroupJobHasCondition reports whether the Job behind any failed group

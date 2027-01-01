@@ -1,0 +1,12 @@
+# Past the deadline after iteration 1 completes with repeatCount=3:
+# handleIterationComplete must NOT start iteration 2, must preserve
+# SucceededNodesRef from iteration 1, and must end Failed / RunDeadlineExceeded.
+deadlineOffset: -1m
+iterations: 3
+totalGroups: 1
+groups:
+  - name: group-0
+    nodes: [node-a]
+    phase: Succeeded
+    jobName: wf-group-0-iter-1
+reconciles: 1

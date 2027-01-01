@@ -1,0 +1,28 @@
+{
+  "requeueAfter": "0s",
+  "conditions": [
+    {
+      "type": "Succeeded",
+      "reason": "JobCompleted",
+      "message": "All 1 iterations completed successfully"
+    }
+  ],
+  "currentIteration": 1,
+  "completedIterations": 1,
+  "hasSucceededNodesRef": true,
+  "hasFailedNodesRef": false,
+  "groups": [
+    {
+      "name": "group-0",
+      "phase": "Succeeded",
+      "retries": 0
+    }
+  ],
+  "jobs": [
+    {
+      "name": "wf-group-0-iter-1",
+      "failedNodes": [],
+      "workloadExists": false
+    }
+  ]
+}

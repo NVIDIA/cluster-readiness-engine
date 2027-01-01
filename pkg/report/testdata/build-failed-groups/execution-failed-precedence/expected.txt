@@ -38,6 +38,7 @@
 │  Categories:   0/1 passed                                      │
 │  Failed Nodes: none                                            │
 │  Result:       FAILED                                          │
+│  Reason:       1 of 1 certification categories failed          │
 └────────────────────────────────────────────────────────────────┘
 
 --- results.json ---

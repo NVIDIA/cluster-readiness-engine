@@ -1,0 +1,9 @@
+# When spec.runTimeout has already elapsed before any category Workflow is
+# created (for example while waiting for nodes), no Workflow is created, all
+# categories are recorded Failed, and the Certification ends
+# Failed / RunDeadlineExceeded.
+runTimeout: 10m
+elapsed: 15m
+categories: 2
+steps:
+  - {}

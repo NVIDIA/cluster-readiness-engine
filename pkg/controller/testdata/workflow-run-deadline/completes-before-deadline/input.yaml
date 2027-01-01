@@ -1,0 +1,11 @@
+# When all groups finish before the deadline (deadline 10m in the future),
+# the Workflow completes normally as Succeeded / JobCompleted.
+deadlineOffset: 10m
+iterations: 1
+totalGroups: 1
+groups:
+  - name: group-0
+    nodes: [node-a]
+    phase: Succeeded
+    jobName: wf-group-0-iter-1
+reconciles: 1

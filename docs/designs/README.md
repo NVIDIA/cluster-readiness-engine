@@ -125,3 +125,4 @@ Read the relevant record before you change the behaviour it describes. `CLAUDE.m
 | 110 | [Select the Network Fabric with `spec.fabric`, Detection, and Today's Mapping as the Fallback](110-fabric-selection.md) |
 | 111 | [Publish Final NCCL Bandwidth Metrics](111-final-measurement-metrics.md) |
 | 112 | [Custom GPU Extended Resource Name on WorkloadRun (`spec.gpuResourceName`)](112-workloadrun-gpu-resource-name.md) |
+| 113 | [Certification Run-Level Deadline (`spec.runTimeout`)](113-certification-run-deadline.md) |

@@ -1,0 +1,16 @@
+{
+  "requeueAfter": "0s",
+  "conditions": [
+    {
+      "type": "Failed",
+      "reason": "RunDeadlineExceeded",
+      "message": "Workflow terminated: Certification run deadline (2026-12-27T11:59:00Z) exceeded"
+    }
+  ],
+  "currentIteration": 0,
+  "completedIterations": 0,
+  "hasSucceededNodesRef": false,
+  "hasFailedNodesRef": false,
+  "groups": [],
+  "jobs": []
+}

@@ -1,0 +1,69 @@
+{
+  "steps": [
+    {
+      "requeueAfter": "15s",
+      "conditions": [
+        {
+          "type": "InProgress",
+          "reason": "RunDeadlineExceeded",
+          "message": "Certification run deadline (30m, at 2026-12-27T12:30:00Z) exceeded; waiting for active Workflow cert-communication-nccl-all-gather to terminate"
+        }
+      ],
+      "categories": [
+        {
+          "domain": "communication",
+          "variant": "nccl-all-gather",
+          "status": "InProgress",
+          "workflowRef": "cert-communication-nccl-all-gather"
+        },
+        {
+          "domain": "communication",
+          "variant": "nccl-all-reduce",
+          "status": "Pending",
+          "workflowRef": "\u003cnil\u003e"
+        }
+      ],
+      "workflows": [
+        {
+          "name": "cert-communication-nccl-all-gather",
+          "deadline": "2026-12-27T12:30:00Z"
+        }
+      ]
+    },
+    {
+      "requeueAfter": "0s",
+      "conditions": [
+        {
+          "type": "Failed",
+          "reason": "RunDeadlineExceeded",
+          "message": "Certification run deadline (30m, at 2026-12-27T12:30:00Z) exceeded"
+        }
+      ],
+      "categories": [
+        {
+          "domain": "communication",
+          "variant": "nccl-all-gather",
+          "status": "Failed",
+          "workflowRef": "cert-communication-nccl-all-gather",
+          "succeededNodesRef": "wf0-succeeded",
+          "failedNodesRef": "wf0-failed"
+        },
+        {
+          "domain": "communication",
+          "variant": "nccl-all-reduce",
+          "status": "Failed",
+          "workflowRef": "\u003cnil\u003e"
+        }
+      ],
+      "workflows": [
+        {
+          "name": "cert-communication-nccl-all-gather",
+          "deadline": "2026-12-27T12:30:00Z"
+        }
+      ]
+    }
+  ],
+  "events": [
+    "Warning RunDeadlineExceeded Certification run deadline (30m, at 2026-12-27T12:30:00Z) exceeded"
+  ]
+}

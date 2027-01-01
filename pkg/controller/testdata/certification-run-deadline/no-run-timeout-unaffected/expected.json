@@ -1,0 +1,36 @@
+{
+  "steps": [
+    {
+      "requeueAfter": "15s",
+      "conditions": [
+        {
+          "type": "InProgress",
+          "reason": "WorkflowCreated",
+          "message": "Created Workflow for category communication/nccl-all-gather (1 of 2)"
+        }
+      ],
+      "categories": [
+        {
+          "domain": "communication",
+          "variant": "nccl-all-gather",
+          "status": "InProgress",
+          "workflowRef": "cert-communication-nccl-a-b72c5"
+        },
+        {
+          "domain": "communication",
+          "variant": "nccl-all-reduce",
+          "status": "Pending",
+          "workflowRef": "\u003cnil\u003e"
+        }
+      ],
+      "workflows": [
+        {
+          "name": "cert-communication-nccl-a-b72c5"
+        }
+      ]
+    }
+  ],
+  "events": [
+    "Normal WorkflowCreated Created Workflow for category communication/nccl-all-gather (1 of 2)"
+  ]
+}

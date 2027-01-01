@@ -500,9 +500,11 @@ func Build(ctx context.Context, c client.Client, cert *nvcrev1alpha1.Certificati
 		FailedNodeDetails: failedNodeDetails,
 		Result:            result,
 	}
+	certFailedReason := ""
 	if result == resultFailed {
 		if cond := meta.FindStatusCondition(cert.Status.Conditions, nvcrev1alpha1.CertificationFailed); cond != nil {
 			report.FailureReason = cond.Message
+			certFailedReason = cond.Reason
 		}
 	}
 
@@ -540,6 +542,13 @@ func Build(ctx context.Context, c client.Client, cert *nvcrev1alpha1.Certificati
 					cat.StatusDetail = runningStatusDetail(wf.Status.Conditions)
 				}
 			}
+		}
+		// Categories cut off by the run deadline before a Workflow was created
+		// have no WorkflowRef, so inherit the Certification's deadline message
+		// (ADR-113).
+		if cat.Status == statusFailed && cat.FailureReason == "" &&
+			certFailedReason == controller.ReasonRunDeadlineExceeded && report.FailureReason != "" {
+			cat.FailureReason = report.FailureReason
 		}
 
 		report.Categories = append(report.Categories, cat)
@@ -834,6 +843,10 @@ func failedNodeReason(failedNodes []nvcrev1alpha1.FailedNode, groupNodes []strin
 // cause. The reason comes from the group's Job conditions when the Job still
 // exists (see jobFailureReason), falling back to the failed-nodes ConfigMap
 // entries (see failedNodeReason) when it does not.
+//
+// Groups that failed with no JobRef are included when the Workflow itself
+// failed for RunDeadlineExceeded: those groups were cut off before launch and
+// would otherwise be invisible in the report (ADR-113).
 func buildFailedGroups(
 	ctx context.Context, c client.Client, wf *nvcrev1alpha1.Workflow,
 	failedNodes []nvcrev1alpha1.FailedNode,
@@ -842,9 +855,30 @@ func buildFailedGroups(
 	if orch == nil || c == nil {
 		return nil
 	}
+	deadlineCutOff := false
+	if cond := meta.FindStatusCondition(wf.Status.Conditions, nvcrev1alpha1.WorkflowFailed); cond != nil &&
+		cond.Status == metav1.ConditionTrue && cond.Reason == controller.ReasonRunDeadlineExceeded {
+		deadlineCutOff = true
+	}
 	var result []FailedGroupReport
 	for _, g := range orch.Groups {
-		if g.Phase != nvcrev1alpha1.GroupFailed || g.JobRef == nil {
+		if g.Phase != nvcrev1alpha1.GroupFailed {
+			continue
+		}
+		if g.JobRef == nil {
+			if !deadlineCutOff {
+				continue
+			}
+			reason := failureReasonFromConditions(wf.Status.Conditions)
+			if reason == "" {
+				reason = "Group cut off by Certification run deadline"
+			}
+			result = append(result, FailedGroupReport{
+				Name:      g.Name,
+				NodeCount: len(g.Nodes),
+				Nodes:     g.Nodes,
+				Reason:    reason,
+			})
 			continue
 		}
 		fg := FailedGroupReport{
@@ -1586,6 +1620,9 @@ func PrintMulti(w io.Writer, reports []*CertReport) {
 		}
 		_, _ = fmt.Fprintf(w, "│  Result:       %s%s│\n",
 			r.Result, pad(boxWidth-18-len(r.Result)))
+		if r.FailureReason != "" {
+			printWrappedBoxText(w, "Reason:       ", r.FailureReason)
+		}
 		printCardBottom(w)
 		_, _ = fmt.Fprintln(w)
 	}
