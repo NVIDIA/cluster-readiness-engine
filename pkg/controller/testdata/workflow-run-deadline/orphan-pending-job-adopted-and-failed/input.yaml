@@ -1,0 +1,17 @@
+# Past the deadline with a Pending group whose Job already exists (Create
+# succeeded, group status write lost). The deadline path must adopt that Job
+# and fail it with ReasonRunDeadlineExceeded instead of marking the group
+# Failed while leaving the Job running with nothing reconciling it.
+# Job name is wf-job: with totalGroups=1 and iterations=1, getGroupJobName
+# returns <workflow>-job.
+deadlineOffset: -1m
+iterations: 1
+totalGroups: 1
+jobWorkloadExists: true
+groups:
+  - name: group-0
+    nodes: [node-a]
+    phase: Pending
+    jobName: wf-job
+    orphanJob: true
+reconciles: 2

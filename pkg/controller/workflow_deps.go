@@ -63,6 +63,11 @@ var errDependencyNotReady = errors.New("job-scoped dependency not ready: waiting
 // retirement in retirePreviousAttempts frees the name.
 var errPreviousAttemptRetiring = errors.New("previous attempt's objects are still being retired")
 
+// errRunDeadlineExceeded is returned when a group's Job would be created after
+// the Certification run deadline. The launch loop leaves the group Pending so
+// the deadline path can fail it without starting new work.
+var errRunDeadlineExceeded = errors.New("certification run deadline exceeded")
+
 // dependencyAttempt returns the retry attempt a job-scoped dependency copy was
 // created for. A copy without the annotation, or with one that does not parse,
 // is attempt 0.

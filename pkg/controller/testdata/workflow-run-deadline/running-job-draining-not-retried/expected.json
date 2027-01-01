@@ -1,5 +1,5 @@
 {
-  "requeueAfter": "50ms",
+  "requeueAfter": "15s",
   "conditions": [
     {
       "type": "InProgress",

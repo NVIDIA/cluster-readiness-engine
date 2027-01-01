@@ -1,0 +1,16 @@
+# Past the deadline with a Running group whose Job already recorded execution
+# success (Succeeded=True / WorkloadCompleted) but still awaits threshold
+# evaluation (spec.thresholds set, no ValidationFailed condition).
+# Expiry must fail the Job and Workflow with ReasonRunDeadlineExceeded rather
+# than completing the group as Succeeded and turning an unknown verdict into a
+# Certification pass (issue #521 / maintainer review on #687).
+deadlineOffset: -1m
+iterations: 1
+totalGroups: 1
+awaitingThresholds: true
+groups:
+  - name: group-0
+    nodes: [node-a]
+    phase: Running
+    jobName: wf-group-0-iter-1
+reconciles: 2

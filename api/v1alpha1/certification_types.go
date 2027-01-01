@@ -712,8 +712,11 @@ type CertificationSpec struct {
 
 	// runTimeout bounds the wall-clock duration of the entire Certification run
 	// across all categories, queued groups, repeatCount iterations, and diagnose
-	// rounds. Accepts Go duration strings (e.g., "30m", "2h", "1h30m") and must
-	// be greater than zero. Measured from metadata.creationTimestamp so
+	// rounds. Accepts a restricted duration pattern of one or more integer
+	// counts with unit h, m, s, or ms (e.g., "30m", "2h", "1h30m", "500ms").
+	// Fractional values such as "1.5h" and sub-millisecond units such as "100us"
+	// are rejected by CRD admission even though time.ParseDuration accepts them.
+	// Must be greater than zero. Measured from metadata.creationTimestamp so
 	// controller restarts do not reset the clock.
 	//
 	// When unset, the Certification has no run-level deadline (per-Job

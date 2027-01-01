@@ -482,6 +482,10 @@ type wfDeadlineGroupInput struct {
 	Nodes   []string `yaml:"nodes"`
 	Phase   string   `yaml:"phase"`
 	JobName string   `yaml:"jobName"`
+	// OrphanJob creates a Workflow-owned Job for a Pending group without
+	// setting JobRef, modelling a Create that landed before the group status
+	// write.
+	OrphanJob bool `yaml:"orphanJob"`
 }
 
 type wfDeadlineCaseInput struct {
@@ -494,7 +498,10 @@ type wfDeadlineCaseInput struct {
 	Groups            []wfDeadlineGroupInput `yaml:"groups"`
 	JobWorkloadExists bool                   `yaml:"jobWorkloadExists"`
 	RunningPod        bool                   `yaml:"runningPod"`
-	Reconciles        int                    `yaml:"reconciles"`
+	// AwaitingThresholds marks the Running group's Job as Succeeded with
+	// configured thresholds but no ValidationFailed condition yet.
+	AwaitingThresholds bool `yaml:"awaitingThresholds"`
+	Reconciles         int  `yaml:"reconciles"`
 }
 
 type wfDeadlineJobSnap struct {
@@ -529,6 +536,7 @@ func buildWorkflowDeadlineFixtures(
 	wf := &nvcrev1alpha1.Workflow{
 		Name:       "wf",
 		Namespace:  ns,
+		UID:        "test-wf-uid",
 		Finalizers: []string{workflowFinalizer},
 		Spec: nvcrev1alpha1.WorkflowSpec{
 			Orchestration: nvcrev1alpha1.OrchestrationSpec{
@@ -585,7 +593,7 @@ func buildWorkflowDeadlineGroups(
 			Nodes: g.Nodes,
 			Phase: nvcrev1alpha1.GroupPhase(g.Phase),
 		}
-		if g.JobName != "" {
+		if g.JobName != "" && !g.OrphanJob {
 			gs.JobRef = &nvcrev1alpha1.WorkloadReference{
 				APIVersion: nvcrev1alpha1.GroupVersion.String(),
 				Kind:       kindJob,
@@ -593,6 +601,8 @@ func buildWorkflowDeadlineGroups(
 				Namespace:  ns,
 			}
 			gs.StartTime = &start
+		}
+		if g.JobName != "" {
 			objs = append(objs, buildWorkflowDeadlineJobObjects(g, input, ns)...)
 		}
 		orch.Groups = append(orch.Groups, gs)
@@ -602,9 +612,36 @@ func buildWorkflowDeadlineGroups(
 
 func buildWorkflowDeadlineJobObjects(g wfDeadlineGroupInput, input *wfDeadlineCaseInput, ns string) []client.Object {
 	objs := []client.Object{}
+	controller := true
 	job := &nvcrev1alpha1.Job{
 		Name:      g.JobName,
 		Namespace: ns,
+		Labels: map[string]string{
+			labelManagedBy:              managedByValue,
+			"nvcre.nvidia.com/workflow": "wf",
+			"nvcre.nvidia.com/group":    g.Name,
+		},
+	}
+	if g.OrphanJob || g.Phase == string(nvcrev1alpha1.GroupRunning) || g.Phase == string(nvcrev1alpha1.GroupSucceeded) || g.Phase == string(nvcrev1alpha1.GroupFailed) {
+		// Owner reference is required for adoptOrphanedDeadlineJobs and
+		// createOrAdoptJob ownership checks.
+		job.OwnerReferences = []metav1.OwnerReference{{
+			APIVersion: nvcrev1alpha1.GroupVersion.String(),
+			Kind:       testKindWorkflow,
+			Name:       "wf",
+			UID:        "test-wf-uid",
+			Controller: &controller,
+		}}
+	}
+	if input.AwaitingThresholds && g.Phase == string(nvcrev1alpha1.GroupRunning) {
+		job.Spec.Thresholds = map[string]string{
+			"busBandwidthGBps": "value >= 400",
+		}
+		job.Status.Conditions = []metav1.Condition{{
+			Type:   nvcrev1alpha1.JobSucceeded,
+			Status: metav1.ConditionTrue,
+			Reason: ReasonWorkloadCompleted,
+		}}
 	}
 	if input.JobWorkloadExists {
 		job.Status.WorkloadRef = &nvcrev1alpha1.WorkloadReference{
@@ -615,7 +652,7 @@ func buildWorkflowDeadlineJobObjects(g wfDeadlineGroupInput, input *wfDeadlineCa
 		}
 		objs = append(objs, &corev1.ConfigMap{Name: "workload-" + g.JobName, Namespace: ns})
 	}
-	if g.Phase == string(nvcrev1alpha1.GroupSucceeded) {
+	if g.Phase == string(nvcrev1alpha1.GroupSucceeded) && !input.AwaitingThresholds {
 		job.Status.Conditions = []metav1.Condition{{
 			Type:   nvcrev1alpha1.JobSucceeded,
 			Status: metav1.ConditionTrue,
