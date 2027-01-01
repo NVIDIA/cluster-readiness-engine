@@ -42,4 +42,4 @@ Bandwidth thresholds are evaluated only once the measurement is complete with fi
 
 ### Report
 
-`nvcrectl certification report` and `nvcrectl workloadrun report` display the measured bandwidth per collective operation. A group below your `busBandwidthGBps` threshold is marked `LOW`.
+`nvcrectl certification report` and `nvcrectl workloadrun report` display the measured bandwidth per collective operation. Nodes that missed a threshold are listed as failed with the reason `ThresholdViolation`.
