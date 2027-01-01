@@ -91,11 +91,19 @@ type CertReport struct {
 
 // NodeResultReport holds per-node pass/fail status for programmatic consumers.
 type NodeResultReport struct {
-	Name   string `json:"name"`
-	Group  string `json:"group"`
+	Name  string `json:"name"`
+	Group string `json:"group"`
+	// Rack is the node's topology domain (clique). Empty when the run had no
+	// topology. UnknownRack when the node is in a multi-domain group whose
+	// per-node domains were not recorded.
 	Rack   string `json:"rack,omitempty"`
 	Status string `json:"status"` // "Passed" or "Failed"
 }
+
+// UnknownRack is written to NodeResultReport.Rack when a multi-domain group
+// does not record which clique the node belongs to. It is distinct from an
+// empty rack, which means the run had no topology.
+const UnknownRack = "unknown"
 
 // DegradedComponentRow is one component the report names as having dropped
 // below its floor.
@@ -1340,10 +1348,73 @@ func buildDomainReports(
 	return reports
 }
 
+// cliqueAgg accumulates per-clique totals for buildCliqueReport.
+type cliqueAgg struct{ total, failed int }
+
+func cliqueOf(cliques map[string]*cliqueAgg, domain string) *cliqueAgg {
+	if cliques[domain] == nil {
+		cliques[domain] = &cliqueAgg{}
+	}
+	return cliques[domain]
+}
+
+// accumulateDomainNodes attributes each node (and each failure) to its own
+// clique. This is issue #471 option 2.
+func accumulateDomainNodes(g nvcrev1alpha1.GroupStatus, failedSet, failedDomains map[string]bool, cliques map[string]*cliqueAgg) {
+	for d, nodes := range g.DomainNodes {
+		a := cliqueOf(cliques, d)
+		a.total += len(nodes)
+		for _, n := range nodes {
+			if failedSet[n] {
+				a.failed++
+				// Node-derived failures need the pass mark even when the
+				// group phase is not Failed. GroupFailed domains are already
+				// in failedDomains from the pre-pass.
+				failedDomains[d] = true
+			}
+		}
+	}
+}
+
+// accumulateDomainNodeCounts is the conservative fallback when DomainNodes
+// was not recorded: any failure in the group marks every participating
+// clique's contribution unvalidated. Better than guessing Domains[0]; worse
+// than DomainNodes. Switch by populating DomainNodes at partition time.
+func accumulateDomainNodeCounts(g nvcrev1alpha1.GroupStatus, failedSet, failedDomains map[string]bool, cliques map[string]*cliqueAgg) {
+	groupUnvalidated := g.Phase == nvcrev1alpha1.GroupFailed
+	if !groupUnvalidated {
+		for _, n := range g.Nodes {
+			if failedSet[n] {
+				groupUnvalidated = true
+				break
+			}
+		}
+	}
+	for d, count := range g.DomainNodeCounts {
+		a := cliqueOf(cliques, d)
+		a.total += count
+		if groupUnvalidated {
+			a.failed += count
+		}
+	}
+	if groupUnvalidated && g.Phase != nvcrev1alpha1.GroupFailed {
+		// Only the node-derived case needs this; GroupFailed was handled in
+		// the pre-pass. DomainNodeCounts keys are the domains that
+		// contributed totals.
+		for d := range g.DomainNodeCounts {
+			failedDomains[d] = true
+		}
+	}
+}
+
 // buildCliqueReport builds per-clique validation status from orchestration
 // groups and failed nodes. For single-domain groups (intra-rack), node counts
-// are exact. For multi-domain groups, DomainNodeCounts provides per-domain
-// totals recorded at partition time.
+// are exact. For multi-domain groups, prefer DomainNodes (per-node lists
+// recorded at partition time) so each failed node counts against its own
+// clique. When DomainNodes is absent but DomainNodeCounts is present, fall
+// back to conservative group-level unvalidated counting rather than blaming
+// g.Domains[0]. That fallback is the switch point: populate DomainNodes to
+// get precise attribution, leave it empty to keep the conservative report.
 func buildCliqueReport(wf *nvcrev1alpha1.Workflow, failedNodes []nvcrev1alpha1.FailedNode) []CliqueReport {
 	orch := wf.Status.Orchestration
 	if orch == nil {
@@ -1355,7 +1426,9 @@ func buildCliqueReport(wf *nvcrev1alpha1.Workflow, failedNodes []nvcrev1alpha1.F
 		failedSet[n.Name] = true
 	}
 
-	// Collect domains from groups with Failed phase.
+	// Collect domains from groups with Failed phase. A group-level failure
+	// marks every participating domain not passed even when some of its
+	// nodes individually succeeded; per-node counts are handled below.
 	failedDomains := make(map[string]bool)
 	for _, g := range orch.Groups {
 		if g.Phase == nvcrev1alpha1.GroupFailed {
@@ -1365,56 +1438,29 @@ func buildCliqueReport(wf *nvcrev1alpha1.Workflow, failedNodes []nvcrev1alpha1.F
 		}
 	}
 
-	type agg struct{ total, failed int }
-	cliques := map[string]*agg{}
-
+	cliques := map[string]*cliqueAgg{}
 	for _, g := range orch.Groups {
-		if len(g.Domains) == 1 {
+		switch {
+		case len(g.Domains) == 1:
 			// Strict domain: all nodes belong to this one clique.
-			d := g.Domains[0]
-			if cliques[d] == nil {
-				cliques[d] = &agg{}
-			}
+			a := cliqueOf(cliques, g.Domains[0])
 			for _, n := range g.Nodes {
-				cliques[d].total++
+				a.total++
 				if failedSet[n] {
-					cliques[d].failed++
+					a.failed++
 				}
 			}
-		} else if len(g.DomainNodeCounts) > 0 {
-			// Multi-domain group with per-domain counts from partition time.
-			for d, count := range g.DomainNodeCounts {
-				if cliques[d] == nil {
-					cliques[d] = &agg{}
-				}
-				cliques[d].total += count
-			}
-			// Failed nodes: count once per node (we don't know exact domain,
-			// so attribute to first domain — failures are rare and surfaced
-			// at the certification level anyway).
-			if len(g.Domains) > 0 {
-				d := g.Domains[0]
-				if cliques[d] == nil {
-					cliques[d] = &agg{}
-				}
-				for _, n := range g.Nodes {
-					if failedSet[n] {
-						cliques[d].failed++
-					}
-				}
-			}
-		} else {
+		case len(g.DomainNodes) > 0:
+			accumulateDomainNodes(g, failedSet, failedDomains, cliques)
+		case len(g.DomainNodeCounts) > 0:
+			accumulateDomainNodeCounts(g, failedSet, failedDomains, cliques)
+		case len(g.Domains) > 0:
 			// Legacy fallback: no DomainNodeCounts, attribute all to first domain.
-			if len(g.Domains) > 0 {
-				d := g.Domains[0]
-				if cliques[d] == nil {
-					cliques[d] = &agg{}
-				}
-				cliques[d].total += len(g.Nodes)
-				for _, n := range g.Nodes {
-					if failedSet[n] {
-						cliques[d].failed++
-					}
+			a := cliqueOf(cliques, g.Domains[0])
+			a.total += len(g.Nodes)
+			for _, n := range g.Nodes {
+				if failedSet[n] {
+					a.failed++
 				}
 			}
 		}
@@ -1429,6 +1475,9 @@ func buildCliqueReport(wf *nvcrev1alpha1.Workflow, failedNodes []nvcrev1alpha1.F
 	var reports []CliqueReport
 	for _, name := range names {
 		a := cliques[name]
+		// failed never exceeds total on any path above: DomainNodes and the
+		// single-domain branch count per node, and the DomainNodeCounts
+		// fallback adds the same count to failed that it added to total.
 		passed := a.failed == 0 && !failedDomains[name]
 		reports = append(reports, CliqueReport{
 			Name:      name,

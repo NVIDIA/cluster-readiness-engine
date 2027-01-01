@@ -1,0 +1,17 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+
+# Issue #471: with DomainNodes, each node's rack is its own clique, not
+# Domains[0].
+groups:
+  - name: group-0
+    nodes: ["a1", "a2", "b1", "b2"]
+    domains: ["clique-a", "clique-b"]
+    domainNodeCounts:
+      clique-a: 2
+      clique-b: 2
+    domainNodes:
+      clique-a: ["a1", "a2"]
+      clique-b: ["b1", "b2"]
+    phase: Failed
+failedNodes: ["b1"]

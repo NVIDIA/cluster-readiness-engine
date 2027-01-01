@@ -1,0 +1,34 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+
+# Passing single-domain group in clique-a, failing multi-domain group spanning
+# clique-a and clique-b (b1 failed), and an unrelated passing multi-domain
+# group spanning clique-c and clique-d. DomainNodes keeps a5/a6 credited on
+# clique-a; only b1 reduces clique-b. clique-a is still passed: false because
+# group-1's Failed phase marks every participating domain.
+groups:
+  - name: group-0
+    nodes: ["a1", "a2", "a3", "a4"]
+    domains: ["clique-a"]
+    phase: Succeeded
+  - name: group-1
+    nodes: ["a5", "a6", "b1", "b2"]
+    domains: ["clique-a", "clique-b"]
+    domainNodeCounts:
+      clique-a: 2
+      clique-b: 2
+    domainNodes:
+      clique-a: ["a5", "a6"]
+      clique-b: ["b1", "b2"]
+    phase: Failed
+  - name: group-2
+    nodes: ["c1", "c2", "d1", "d2"]
+    domains: ["clique-c", "clique-d"]
+    domainNodeCounts:
+      clique-c: 2
+      clique-d: 2
+    domainNodes:
+      clique-c: ["c1", "c2"]
+      clique-d: ["d1", "d2"]
+    phase: Succeeded
+failedNodes: ["b1"]

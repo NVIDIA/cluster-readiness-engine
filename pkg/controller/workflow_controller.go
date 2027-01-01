@@ -3462,12 +3462,15 @@ func buildGroupStatuses(groups []orchestration.Group, nodeInfos []orchestration.
 		}
 		if len(g.Domains) > 1 && len(nodeDomainMap) > 0 {
 			counts := make(map[string]int)
+			domainNodes := make(map[string][]string)
 			for _, n := range g.Nodes {
 				if d := nodeDomainMap[n]; d != "" {
 					counts[d]++
+					domainNodes[d] = append(domainNodes[d], n)
 				}
 			}
 			statuses[i].DomainNodeCounts = counts
+			statuses[i].DomainNodes = domainNodes
 		}
 	}
 	return statuses

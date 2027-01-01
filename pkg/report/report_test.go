@@ -1061,10 +1061,12 @@ func TestBuildCliqueReport(t *testing.T) {
 	p.TestDir(t, func(tc *testutil.TestCase) error {
 		var input struct {
 			Groups []struct {
-				Name             string         `yaml:"name"`
-				Nodes            []string       `yaml:"nodes"`
-				Domains          []string       `yaml:"domains"`
-				DomainNodeCounts map[string]int `yaml:"domainNodeCounts"`
+				Name             string                   `yaml:"name"`
+				Nodes            []string                 `yaml:"nodes"`
+				Domains          []string                 `yaml:"domains"`
+				DomainNodeCounts map[string]int           `yaml:"domainNodeCounts"`
+				DomainNodes      map[string][]string      `yaml:"domainNodes"`
+				Phase            nvcrev1alpha1.GroupPhase `yaml:"phase"`
 			} `yaml:"groups"`
 			FailedNodes      []string `yaml:"failedNodes"`
 			NilOrchestration bool     `yaml:"nilOrchestration"`
@@ -1082,6 +1084,8 @@ func TestBuildCliqueReport(t *testing.T) {
 					Nodes:            g.Nodes,
 					Domains:          g.Domains,
 					DomainNodeCounts: g.DomainNodeCounts,
+					DomainNodes:      g.DomainNodes,
+					Phase:            g.Phase,
 				})
 			}
 			wf.Status.Orchestration = orch

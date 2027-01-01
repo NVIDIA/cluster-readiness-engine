@@ -620,7 +620,7 @@ Top-level fields:
 | `failedNodeDetails` | []object | The per-node reason and message behind those names: `name`, `reason`, and optional `message` (omitted when no node failed) |
 | `result` | string | `PASSED`, `INCOMPLETE`, `FAILED`, or `RUNNING` |
 | `failureReason` | string | The Certification's own `Failed` condition message, set only when `result` is `FAILED`. It is the only record of why the controller failed the certification itself, for example a Workflow it could not create or a category that found no matching nodes (omitted when empty) |
-| `nodeResults` | []object | Per-node pass/fail entries: `name`, `group`, `rack` (optional), `status` (`Passed` or `Failed`). Written for WorkloadRun reports only |
+| `nodeResults` | []object | Per-node pass/fail entries: `name`, `group`, `rack` (optional), `status` (`Passed` or `Failed`). `rack` is the node's topology domain when known, the string `unknown` when the node is in a multi-domain group whose per-node domains were not recorded, and omitted when the run had no topology. Written for WorkloadRun reports only |
 
 `failedNodes` stays a list of names so existing consumers keep working;
 `failedNodeDetails` is the structured companion. `reason` is one of

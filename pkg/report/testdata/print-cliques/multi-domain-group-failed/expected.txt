@@ -1,0 +1,4 @@
+│                                                                │
+│  Cliques:                                                      │
+│      ✗  clique-a  2/2 nodes                                    │
+│      ✗  clique-b  1/2 nodes                                    │
