@@ -29,7 +29,9 @@ func TestNCCLEntriesWaitForWorkers(t *testing.T) {
 		script := initContainerScript(wait)
 		for _, marker := range []string{
 			"ssh -n -o BatchMode=yes",
-			"timeout 10 ssh",
+			"deadline=$((start + 1200))",
+			"command -v timeout",
+			"ConnectTimeout=5",
 			"no hosts in /etc/mpi/hostfile",
 			`case "$h" in`,
 			"$self",

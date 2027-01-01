@@ -236,8 +236,14 @@ func requireLauncherWaitsForWorkers(t *testing.T, raw []byte) {
 	if !strings.Contains(script, "ssh -n -o BatchMode=yes") {
 		t.Errorf("launcher init does not probe the workers over ssh:\n%s", script)
 	}
-	if !strings.Contains(script, "timeout 10 ssh") {
-		t.Errorf("ssh probe is not bounded by a hard timeout:\n%s", script)
+	if !strings.Contains(script, "deadline=$((start + 1200))") {
+		t.Errorf("ssh probe wait is not a 20-minute wall-clock deadline:\n%s", script)
+	}
+	if !strings.Contains(script, "command -v timeout") {
+		t.Errorf("ssh probe does not tolerate a missing timeout binary:\n%s", script)
+	}
+	if !strings.Contains(script, "ConnectTimeout=5") {
+		t.Errorf("ssh probe is not bounded by ConnectTimeout:\n%s", script)
 	}
 	if !strings.Contains(script, "no hosts in") {
 		t.Errorf("launcher init does not fail when the hostfile has no hosts:\n%s", script)

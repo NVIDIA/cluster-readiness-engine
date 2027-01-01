@@ -620,6 +620,12 @@ func BuildMPIRuntime(cfg RuntimeConfig) nvcrev1alpha1.DependencySpec {
 	// the only barrier. The worker list is Trainer's MPI hostfile, mounted
 	// into the launcher pod by the Trainer MPI plugin; its entries are
 	// "<endpoint> slots=<n>".
+	//
+	// launcherWaitScript begins with a newline, so the set -x && chain ends at
+	// the final chmod and sh -c reports the wait's exit status, not the key
+	// setup's. A failed cp or chmod is recovered by the wait's own
+	// [ -f /root/.ssh/id_rsa ] check (or surfaces as a named-worker ssh
+	// failure) rather than a bare chmod error; that is intentional.
 	launcherInitScript := "set -x && " +
 		"cp /tmp/mpi-ssh-raw/* /root/.ssh/ && " +
 		"chmod 600 /root/.ssh/id_rsa && " +

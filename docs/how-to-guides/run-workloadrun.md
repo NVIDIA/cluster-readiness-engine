@@ -260,17 +260,19 @@ until `spec.timeoutPerJob`.
 ### Worker start-up and launcher reachability
 
 Every MPI launcher probes every worker's `sshd` from the launcher itself
-before `mpirun` dials it, for up to 20 minutes. That wait covers
-launcher-to-worker DNS and port-22 reachability, which the JobSet `dependsOn`
-gate cannot: that gate only proves each worker's own loopback sshd session.
-Anything that delays a worker's start delays the probe: a slow image pull, a
-volume that is slow to attach, a `hostPath` directory missing on a node, or an
-init container that stages data. Past the limit the wait exits with `not every
-worker answered sshd within 20 minutes` and points at the worker pods, whose
-events carry the actual cause. The launcher pod uses `restartPolicy: Never` and
-the launcher Job's `backoffLimit` is 0 (unless an override sets another), so a
-failed wait or `mpirun` fails the Job without a replacement pod and
-`status.failureLog` carries the message.
+before `mpirun` dials it, for up to 20 minutes of wall-clock time. That wait
+covers launcher-to-worker DNS and port-22 reachability, which the JobSet
+`dependsOn` gate cannot: that gate only proves each worker's own loopback sshd
+session. The probe is reachability only; it does not establish worker identity
+(`StrictHostKeyChecking` is off). `mpirun` still applies the caller's host-key
+policy. Anything that delays a worker's start delays the probe: a slow image
+pull, a volume that is slow to attach, a `hostPath` directory missing on a
+node, or an init container that stages data. Past the limit the wait exits with
+`not every worker answered sshd within 20 minutes` and points at the worker
+pods, whose events carry the actual cause. The launcher pod uses
+`restartPolicy: Never` and the launcher Job's `backoffLimit` is 0 (unless an
+override sets another), so a failed wait or `mpirun` fails the Job without a
+replacement pod and `status.failureLog` carries the message.
 
 Under a KAI gang scheduler the launcher also cannot be gated on worker
 readiness, so the in-pod wait is the only ordering barrier. Outside KAI the
