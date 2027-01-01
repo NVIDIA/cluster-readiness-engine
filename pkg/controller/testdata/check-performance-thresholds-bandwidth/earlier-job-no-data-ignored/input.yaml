@@ -1,0 +1,8 @@
+# A completed NoDataCollected measurement from an earlier Job attempt (different
+# UID) must be ignored so the retried Job waits for its own measurement.
+thresholds:
+  busBandwidthGBps: "value >= 400"
+bandwidthComplete: true
+bandwidthReason: NoDataCollected
+bandwidthMessage: "Job succeeded but no bandwidth data was parsed; check spec.logProfileRef"
+bandwidthJobUID: uid-earlier

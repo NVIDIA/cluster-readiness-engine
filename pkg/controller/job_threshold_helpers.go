@@ -5,6 +5,8 @@ package controller
 
 import (
 	"context"
+	"fmt"
+	"sort"
 
 	meta "k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -13,7 +15,13 @@ import (
 	nvcrev1alpha1 "github.com/NVIDIA/cluster-readiness-engine/api/v1alpha1"
 )
 
-// missingJobThresholdKeys returns threshold keys that have no corresponding measured value.
+const (
+	metricKeyBusBandwidth = "busBandwidthGBps"
+	metricKeyAlgBandwidth = "algBandwidthGBps"
+)
+
+// missingJobThresholdKeys returns threshold keys that have no corresponding
+// measured value, sorted for deterministic log and condition messages.
 func missingJobThresholdKeys(thresholds map[string]string, measured map[string]float64) []string {
 	var missing []string
 	for key := range thresholds {
@@ -21,7 +29,19 @@ func missingJobThresholdKeys(thresholds map[string]string, measured map[string]f
 			missing = append(missing, key)
 		}
 	}
+	sort.Strings(missing)
 	return missing
+}
+
+// hasBandwidthThresholdKey reports whether any key in keys is measured by a
+// BandwidthMeasurement.
+func hasBandwidthThresholdKey(keys []string) bool {
+	for _, key := range keys {
+		if key == metricKeyBusBandwidth || key == metricKeyAlgBandwidth {
+			return true
+		}
+	}
+	return false
 }
 
 // findJobGoodputMeasurement returns the first GoodputMeasurement in the namespace
@@ -77,8 +97,8 @@ func collectJobMeasuredValues(ctx context.Context, c client.Reader, job *nvcrev1
 	// completes from the Job's full log: a live sample can stop short of the
 	// largest message sizes, where the peak is measured (issue #404).
 	if bm := findJobBandwidthMeasurement(ctx, c, job); bm != nil && BandwidthFinal(bm) {
-		values["busBandwidthGBps"] = MaxBusBandwidth(bm.Status.Results)
-		values["algBandwidthGBps"] = maxAlgBandwidth(bm.Status.Results)
+		values[metricKeyBusBandwidth] = MaxBusBandwidth(bm.Status.Results)
+		values[metricKeyAlgBandwidth] = maxAlgBandwidth(bm.Status.Results)
 	}
 
 	// Goodput-derived values are provisional until the measurement's Complete
@@ -111,6 +131,29 @@ func BandwidthFinal(bm *nvcrev1alpha1.BandwidthMeasurement) bool {
 	cond := meta.FindStatusCondition(bm.Status.Conditions, nvcrev1alpha1.BandwidthMeasurementComplete)
 	return cond != nil && cond.Status == metav1.ConditionTrue &&
 		cond.Reason == reasonBandwidthJobSucceeded && len(bm.Status.Results) > 0
+}
+
+// bandwidthMeasurementUnavailable reports whether bm has already reached
+// Complete=True without final results (such as NoDataCollected or
+// LogsUnavailable). When true, no final results will ever arrive, so threshold
+// validation can fail immediately with the returned message instead of waiting
+// for measurementTimeout (issue #450).
+func bandwidthMeasurementUnavailable(bm *nvcrev1alpha1.BandwidthMeasurement) (string, bool) {
+	if bm == nil || BandwidthFinal(bm) {
+		return "", false
+	}
+	cond := meta.FindStatusCondition(bm.Status.Conditions, nvcrev1alpha1.BandwidthMeasurementComplete)
+	if cond == nil || cond.Status != metav1.ConditionTrue {
+		return "", false
+	}
+	msg := fmt.Sprintf("BandwidthMeasurement %s completed without final results", bm.Name)
+	if cond.Reason != "" {
+		msg = fmt.Sprintf("%s (%s)", msg, cond.Reason)
+	}
+	if cond.Message != "" {
+		msg = fmt.Sprintf("%s: %s", msg, cond.Message)
+	}
+	return msg, true
 }
 
 // isJobAwaitingThresholdEvaluation returns true when a succeeded Job has performance

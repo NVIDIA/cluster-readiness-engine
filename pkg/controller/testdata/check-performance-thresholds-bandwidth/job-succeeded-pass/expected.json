@@ -1,0 +1,12 @@
+{
+  "requeue": false,
+  "validationFailed": {
+    "type": "ValidationFailed",
+    "status": "False",
+    "reason": "ThresholdsMet",
+    "message": "All performance thresholds satisfied"
+  },
+  "events": [
+    "Normal ThresholdsMet All performance thresholds satisfied"
+  ]
+}

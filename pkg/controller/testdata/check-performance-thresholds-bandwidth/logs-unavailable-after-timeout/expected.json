@@ -1,0 +1,12 @@
+{
+  "requeue": false,
+  "validationFailed": {
+    "type": "ValidationFailed",
+    "status": "True",
+    "reason": "MeasurementUnavailable",
+    "message": "BandwidthMeasurement j-bandwidth completed without final results (LogsUnavailable): Job succeeded but its log could not be read in full (pod gone); no bandwidth data was parsed"
+  },
+  "events": [
+    "Warning MeasurementUnavailable BandwidthMeasurement j-bandwidth completed without final results (LogsUnavailable): Job succeeded but its log could not be read in full (pod gone); no bandwidth data was parsed"
+  ]
+}

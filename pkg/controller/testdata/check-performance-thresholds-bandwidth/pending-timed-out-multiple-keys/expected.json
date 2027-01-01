@@ -1,0 +1,12 @@
+{
+  "requeue": false,
+  "validationFailed": {
+    "type": "ValidationFailed",
+    "status": "True",
+    "reason": "MeasurementTimeout",
+    "message": "Measurement data not available within 5m0s for keys: [busBandwidthGBps goodputRatio]"
+  },
+  "events": [
+    "Warning MeasurementTimeout Measurement data not available within 5m0s for keys: [busBandwidthGBps goodputRatio]"
+  ]
+}

@@ -448,11 +448,11 @@ kubectl logs <pod-name> | head -50
 - The `logProfileRef` does not name an existing LogProfile — check `kubectl get logprofile <name>`; LogProfiles are cluster-scoped.
 - The LogProfile's `containerName` names no container in the launcher pod — the log read fails with an error from the API server. Leave it empty to read the pod's only container.
 
-## Bandwidth threshold fails with MeasurementTimeout
+## Bandwidth threshold fails with MeasurementUnavailable or MeasurementTimeout
 
-**Symptoms:** A Job succeeded, but `ValidationFailed` is `True` with reason `MeasurementTimeout` for `busBandwidthGBps` or `algBandwidthGBps`, and its BandwidthMeasurement is `Complete` with reason `LogsUnavailable` or `NoDataCollected`.
+**Symptoms:** A Job succeeded, but `ValidationFailed` is `True` with reason `MeasurementUnavailable` (and a message naming the BandwidthMeasurement's `Complete` reason, `LogsUnavailable` or `NoDataCollected`), or `MeasurementTimeout` for `busBandwidthGBps` or `algBandwidthGBps` when the BandwidthMeasurement never completed before `measurementTimeout` expired.
 
-Bandwidth thresholds are evaluated only against final results, read from the launcher's full log after the Job succeeds. The measurement could not produce them, so the value stays unmeasured and validation fails once `measurementTimeout` expires.
+Bandwidth thresholds are evaluated only against final results, read from the launcher's full log after the Job succeeds. When the measurement completes without final results, validation fails immediately with `MeasurementUnavailable`; when the measurement never completes in time, validation fails once `measurementTimeout` expires.
 
 **Diagnosis:**
 

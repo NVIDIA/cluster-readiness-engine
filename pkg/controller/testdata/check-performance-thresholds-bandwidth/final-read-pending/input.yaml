@@ -1,0 +1,6 @@
+# FinalReadPending is not terminal: the Job keeps waiting for the final read to
+# finish or expire.
+thresholds:
+  busBandwidthGBps: "value >= 400"
+bandwidthComplete: false
+bandwidthMeasuringReason: FinalReadPending

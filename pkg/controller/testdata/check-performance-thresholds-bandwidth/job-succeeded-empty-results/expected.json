@@ -1,0 +1,12 @@
+{
+  "requeue": false,
+  "validationFailed": {
+    "type": "ValidationFailed",
+    "status": "True",
+    "reason": "MeasurementUnavailable",
+    "message": "BandwidthMeasurement j-bandwidth completed without final results (JobSucceeded)"
+  },
+  "events": [
+    "Warning MeasurementUnavailable BandwidthMeasurement j-bandwidth completed without final results (JobSucceeded)"
+  ]
+}

@@ -1,0 +1,10 @@
+# A measurement that has not reached Complete=True still waits and requeues,
+# even when provisional results are present.
+thresholds:
+  busBandwidthGBps: "value >= 400"
+bandwidthComplete: false
+results:
+  - sizeBytes: 1073741824
+    algBW: "450.2"
+    busBW: "980.1"
+    samples: 1

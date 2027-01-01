@@ -75,9 +75,10 @@ Both facts drive the scope decision below.
    measurement's decision: threshold evaluation runs in the Job controller and
    records its verdict on the Job's `ValidationFailed` condition
    (`ThresholdViolated`, `InvalidThresholdExpression`, `UnknownThresholdKey`,
-   or `MeasurementTimeout` when measurements never arrive within the grace
-   period). Every outcome a person cares about is therefore a Job condition
-   write, and each has its own event below. The
+   `MeasurementUnavailable` when a BandwidthMeasurement completes without
+   final results, or `MeasurementTimeout` when measurements never arrive
+   within the grace period). Every outcome a person cares about is therefore
+   a Job condition write, and each has its own event below. The
    measurement tiers' real error paths (`LogProfileNotFound`) already emit a
    Warning from #250. The only excluded transition, `Measuring` to `Complete`,
    restates a status field on a namespaced child whose name the operator
@@ -91,15 +92,16 @@ Both facts drive the scope decision below.
    does: once it observes `HardwareFailed=True`, it treats the current group
    attempt as terminal, deletes the workload, and either retries the group or
    marks it failed. `ValidationFailed` records the threshold verdict and is
-   written `True` on a violation, an invalid threshold expression, a
-   measurement timeout, or an unknown threshold key, and `False` with
-   `ThresholdsMet` when thresholds pass. Neither verdict write is a Job phase
-   transition, so the rule above would never emit for them, yet they are the
-   two verdicts a burn-in exists to produce. Each gets its own event: a
-   `Warning` emitted once, when the condition flips from absent or `False` to
-   `True`, with the condition's reason (`HardwareFailureDetected`,
-   `ThresholdViolated`, `InvalidThresholdExpression`, `MeasurementTimeout`, or
-   `UnknownThresholdKey`) and message.
+   written `True` on a violation, an invalid threshold expression, an
+   unavailable measurement, a measurement timeout, or an unknown threshold
+   key, and `False` with `ThresholdsMet` when thresholds pass. Neither
+   verdict write is a Job phase transition, so the rule above would never
+   emit for them, yet they are the two verdicts a burn-in exists to produce.
+   Each gets its own event: a `Warning` emitted once, when the condition
+   flips from absent or `False` to `True`, with the condition's reason
+   (`HardwareFailureDetected`, `ThresholdViolated`,
+   `InvalidThresholdExpression`, `MeasurementUnavailable`,
+   `MeasurementTimeout`, or `UnknownThresholdKey`) and message.
 
    **Execution success and validation success are distinct facts, and the
    events keep them distinct.** The Job controller writes `Succeeded /

@@ -1,0 +1,8 @@
+# When more than one required key is still missing at measurementTimeout, the
+# MeasurementTimeout message lists them in sorted order.
+thresholds:
+  goodputRatio: "value >= 0.9"
+  busBandwidthGBps: "value >= 400"
+succeededAgo: 10m
+bandwidthComplete: false
+includeIncompleteGoodput: true

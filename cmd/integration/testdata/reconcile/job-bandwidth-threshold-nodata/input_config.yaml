@@ -1,0 +1,24 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+
+# Issue #450: BandwidthMeasurement already completed with NoDataCollected.
+# The Job controller should set ValidationFailed immediately with reason
+# MeasurementUnavailable and the measurement's cause instead of waiting out
+# measurementTimeout (60s).
+waitFor:
+  kind: Job
+  name: test-bw-nodata
+  namespace: default
+  condition: ValidationFailed
+  reason: MeasurementUnavailable
+collect:
+  - kind: Job
+    name: test-bw-nodata
+    namespace: default
+events:
+  - involvedKind: Job
+    involvedName: test-bw-nodata
+    namespace: default
+    expect:
+      - {type: Normal, reason: WorkloadCompleted}
+      - {type: Warning, reason: MeasurementUnavailable}

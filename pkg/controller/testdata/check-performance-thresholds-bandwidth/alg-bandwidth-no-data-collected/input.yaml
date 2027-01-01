@@ -1,0 +1,6 @@
+# algBandwidthGBps also depends on BandwidthMeasurement and fails at once on NoDataCollected.
+thresholds:
+  algBandwidthGBps: "value >= 300"
+bandwidthComplete: true
+bandwidthReason: NoDataCollected
+bandwidthMessage: "Job succeeded but no bandwidth data was parsed; check spec.logProfileRef"
