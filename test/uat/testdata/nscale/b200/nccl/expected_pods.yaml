@@ -175,6 +175,107 @@ spec:
     - mountPath: /var/run/secrets/kubernetes.io/serviceaccount
       name: kube-api-access
       readOnly: true
+  - args:
+    - |-
+      [ -f /root/.ssh/id_rsa ] || { mkdir -p /root/.ssh && chmod 700 /root/.ssh && cp /tmp/mpi-ssh-raw/* /root/.ssh/ 2>/dev/null; chmod 600 /root/.ssh/id_rsa 2>/dev/null; }
+      hosts=$(awk '{print $1}' /etc/mpi/hostfile 2>/dev/null)
+      if [ -z "$hosts" ]; then
+        echo "ERROR: no hosts in /etc/mpi/hostfile (missing, empty, or unreadable); refusing to start mpirun."
+        exit 1
+      fi
+      # With mpi.runLauncherAsNode the hostfile also lists this pod's own endpoint. Probing it would
+      # deadlock: its sshd lives in a container that only starts once this init container finishes.
+      # So skip our own endpoint and keep probing every worker.
+      self=${HOSTNAME:-}
+      [ -n "$self" ] || self=$(hostname 2>/dev/null)
+      # Reachability only: StrictHostKeyChecking is off and known_hosts is ignored on
+      # purpose. mpirun still applies the caller's host-key policy when it dials the
+      # workers; this gate only asks whether port 22 answers from the launcher.
+      start=$(date +%s)
+      deadline=$((start + 1200))
+      i=0
+      ok=0
+      while :; do
+        now=$(date +%s)
+        remaining=$((deadline - now))
+        [ "$remaining" -gt 0 ] || break
+        ok=1
+        for h in $hosts; do
+          case "$h" in
+            "$self"|"$self".*) continue ;;
+          esac
+          now=$(date +%s)
+          remaining=$((deadline - now))
+          [ "$remaining" -gt 0 ] || { ok=0; break; }
+          set -- ssh -n -o BatchMode=yes -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=5 "$h" true
+          if command -v timeout >/dev/null 2>&1; then
+            to=10
+            [ "$to" -gt "$remaining" ] && to=$remaining
+            [ "$to" -lt 1 ] && { ok=0; break; }
+            set -- timeout "$to" "$@"
+          fi
+          if ! "$@" >/dev/null 2>&1; then
+            ok=0
+            # Every tenth attempt, report which host is not answering and why: without
+            # this, a blocked network path and a slow worker look identical and the
+            # only signal is a bare 20-minute timeout.
+            if [ $((i % 10)) -eq 0 ]; then
+              echo "waiting: $h has not answered sshd yet (attempt $((i+1)), $((now - start))s of 1200s)"
+              set -- ssh -n -o BatchMode=yes -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=5 "$h" true
+              if command -v timeout >/dev/null 2>&1; then
+                to=10
+                [ "$to" -gt "$remaining" ] && to=$remaining
+                [ "$to" -ge 1 ] && set -- timeout "$to" "$@"
+              fi
+              "$@" 2>&1 | head -3 | sed 's/^/  ssh: /'
+            fi
+          fi
+        done
+        [ "$ok" = "1" ] && break
+        now=$(date +%s)
+        remaining=$((deadline - now))
+        [ "$remaining" -gt 0 ] || break
+        i=$((i+1))
+        sleep_for=5
+        [ "$sleep_for" -gt "$remaining" ] && sleep_for=$remaining
+        sleep "$sleep_for"
+      done
+      if [ "$ok" != "1" ]; then
+        echo "ERROR: not every worker answered sshd within 20 minutes; refusing to start mpirun."
+        echo "  hostfile: $(cat /etc/mpi/hostfile 2>/dev/null | tr '\n' ' ')"
+        echo "  check that the workers and this launcher share a network policy allowing pod-to-pod port 22,"
+        echo "  and that every worker has started sshd: a worker still pulling its image, attaching a volume"
+        echo "  or running an init container has not; its pod events carry the cause"
+        exit 1
+      fi
+      echo "workers answered sshd after $(( $(date +%s) - start ))s"
+    command:
+    - sh
+    - -c
+    env:
+    - name: JOB_COMPLETION_INDEX
+      valueFrom:
+        fieldRef:
+          apiVersion: v1
+          fieldPath: metadata.labels['batch.kubernetes.io/job-completion-index']
+    image: nvcr.io/nvidia/pytorch:26.01-py3
+    imagePullPolicy: IfNotPresent
+    name: wait-for-workers
+    resources: {}
+    terminationMessagePath: /dev/termination-log
+    terminationMessagePolicy: File
+    volumeMounts:
+    - mountPath: /etc/mpi
+      name: mpi-hostfile
+      readOnly: true
+    - mountPath: /tmp/mpi-ssh-raw
+      name: mpi-ssh-auth
+      readOnly: true
+    - mountPath: /root/.ssh
+      name: ssh-keys
+    - mountPath: /var/run/secrets/kubernetes.io/serviceaccount
+      name: kube-api-access
+      readOnly: true
   preemptionPolicy: PreemptLowerPriority
   priority: 0
   restartPolicy: Never

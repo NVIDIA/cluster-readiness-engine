@@ -50,6 +50,11 @@
                     env:
                     - name: PRTE_MCA_plm_ssh_args
                       value: -o StrictHostKeyChecking=no -o ConnectionAttempts=10
+                  initContainers:
+                  - name: fix-ssh-permissions
+                    image: public.ecr.aws/hpc-cloud/nccl-tests:cuda13.1.2-efa1.50.0-ofiv1.21.1-ncclv2.31.2-1-testsv2.20.0
+                  - name: wait-for-workers
+                    image: public.ecr.aws/hpc-cloud/nccl-tests:cuda13.1.2-efa1.50.0-ofiv1.21.1-ncclv2.31.2-1-testsv2.20.0
             metadata:
               labels:
                 trainer.kubeflow.org/trainjob-ancestor-step: trainer

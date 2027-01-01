@@ -93,10 +93,10 @@ dependencies:
               labels:
                 trainer.kubeflow.org/trainjob-ancestor-step: trainer
             spec:
-              # One replacement pod covers a launcher that starts before it can
-              # reach a worker (DNS, network policy on port 22): the dependsOn
-              # gate only proves each worker's own loopback sshd session.
-              backoffLimit: 1
+              # No replacement pod (issue #545): wait-for-workers already covers
+              # launcher-to-worker reachability, so a retry would only re-run the
+              # wait and mpirun while every worker holds its GPUs.
+              backoffLimit: 0
               # An evicted or preempted launcher is replaced without counting
               # against backoffLimit. podFailurePolicy requires restartPolicy Never.
               podFailurePolicy:
@@ -140,9 +140,10 @@ dependencies:
                       readOnly: true
                     - mountPath: /root/.ssh
                       name: ssh-keys
-                  # Fail fast (issue #498). A launcher that exits non-zero after
-                  # the workers are up fails the same way on every retry, so an
-                  # in-place OnFailure restart only crash-loops while every node
+{{ lib "nccl/mpi-launcher-wait-for-workers.yaml" . | indent 18 }}
+                  # Fail fast (issues #498, #545). A launcher that exits non-zero
+                  # after the workers are up fails the same way on every retry, so
+                  # an in-place OnFailure restart only crash-loops while every node
                   # holds its GPUs. Never keeps the failed pod and its log for
                   # status.failureLog; NVCRE's own retryFailedGroups re-creates
                   # the whole Job when a retry is wanted.

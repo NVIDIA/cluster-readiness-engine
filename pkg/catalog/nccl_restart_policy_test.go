@@ -12,15 +12,14 @@ import (
 	"github.com/NVIDIA/cluster-readiness-engine/pkg/gpu"
 )
 
-// Every NCCL entry fails fast (issue #498). A launcher, or the one pod of a
-// single-pod entry, that restarted in place with restartPolicy OnFailure and
-// the default backoffLimit of 6 crash-looped for about seven minutes before
-// the Job failed, with every target node holding its GPUs. The MPI launcher
-// keeps one replacement pod because the dependsOn gate proves each worker's
-// own sshd, not that the launcher can reach it; a single-pod entry has no peer
-// to wait for and fails on its first non-zero exit. MPI workers keep
-// OnFailure: they only run sshd, and the JobSet tears them down once the
-// launcher Job fails.
+// Every NCCL entry fails fast (issues #498, #545). A launcher, or the one pod
+// of a single-pod entry, that restarted in place with restartPolicy OnFailure
+// and the default backoffLimit of 6 crash-looped for about seven minutes
+// before the Job failed, with every target node holding its GPUs. The MPI
+// launcher uses backoffLimit 0 because wait-for-workers already covers
+// launcher-to-worker reachability; a single-pod entry has no peer to wait for
+// and fails on its first non-zero exit. MPI workers keep OnFailure: they only
+// run sshd, and the JobSet tears them down once the launcher Job fails.
 func TestNCCLEntriesFailFast(t *testing.T) {
 	var checked int
 	for _, c := range List() {
@@ -38,7 +37,7 @@ func TestNCCLEntriesFailFast(t *testing.T) {
 			t.Fatalf("%s/%s: no node replicatedJob", c.Domain, c.Variant)
 		}
 		if hasLauncher {
-			requireFailFast(t, c.Variant+" launcher", launcher, 1)
+			requireFailFast(t, c.Variant+" launcher", launcher, 0)
 			if got := restartPolicyOf(node); got != "OnFailure" {
 				t.Errorf("%s worker: restartPolicy = %q, want OnFailure", c.Variant, got)
 			}

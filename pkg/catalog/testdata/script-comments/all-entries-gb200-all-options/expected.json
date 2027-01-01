@@ -2,15 +2,21 @@
   "entries": [
     {
       "entry": "communication/nccl-all-gather@NVIDIA-GB200-NVL72",
-      "scripts": []
+      "scripts": [
+        ".dependencies[].spec.template.spec.replicatedJobs[].template.spec.template.spec.initContainers[].args[]"
+      ]
     },
     {
       "entry": "communication/nccl-all-reduce@NVIDIA-GB200-NVL72",
-      "scripts": []
+      "scripts": [
+        ".dependencies[].spec.template.spec.replicatedJobs[].template.spec.template.spec.initContainers[].args[]"
+      ]
     },
     {
       "entry": "communication/nccl-alltoall@NVIDIA-GB200-NVL72",
-      "scripts": []
+      "scripts": [
+        ".dependencies[].spec.template.spec.replicatedJobs[].template.spec.template.spec.initContainers[].args[]"
+      ]
     },
     {
       "entry": "communication/nccl-loopback-nvswitch@NVIDIA-GB200-NVL72",

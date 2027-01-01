@@ -28,6 +28,8 @@
                   initContainers:
                   - name: fix-ssh-permissions
                     image: public.ecr.aws/hpc-cloud/nccl-tests:cuda12.8.1-efa1.43.2-ofiv1.16.3-ncclv2.27.7-1-testsv2.16.9
+                  - name: wait-for-workers
+                    image: public.ecr.aws/hpc-cloud/nccl-tests:cuda12.8.1-efa1.43.2-ofiv1.16.3-ncclv2.27.7-1-testsv2.16.9
         - name: node
           template:
             spec:

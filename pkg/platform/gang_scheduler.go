@@ -46,11 +46,24 @@ func isKAIGangScheduler(cfg RuntimeConfig) bool {
 }
 
 // launcherWaitScript is the shell fragment that holds the launcher back until
-// every worker answers sshd. It exists because the JobSet cannot express that
-// barrier under KAI: a dependsOn gate or an InOrder startup policy leaves the
-// launcher sub-group empty, and KAI requires every sub-group of the PodGroup to
-// have pods before it schedules anything (measured live on KAI v0.16.4). The
-// worker list is Trainer's MPI hostfile, whose entries are "<endpoint> slots=<n>".
+// every worker answers sshd from the launcher itself (issue #545). It covers
+// launcher-to-worker DNS and port-22 reachability, which the JobSet dependsOn
+// gate cannot: that gate only proves each worker's own loopback sshd session
+// (ADR-093). Under KAI it is also the only ordering barrier, because a
+// dependsOn gate or an InOrder startup policy leaves the launcher sub-group
+// empty and KAI requires every sub-group of the PodGroup to have pods before it
+// schedules anything (measured live on KAI v0.16.4). The worker list is
+// Trainer's MPI hostfile, whose entries are "<endpoint> slots=<n>". The catalog
+// copy lives in _lib/nccl/mpi-launcher-wait-for-workers.yaml; keep them in sync.
+//
+// The wait is a wall-clock deadline of 1200s from start, not a fixed probe
+// count: each ssh probe and the sleep between rounds is capped by the time
+// left so workers cannot hold GPUs past the documented 20 minutes. The probe
+// is reachability only (StrictHostKeyChecking off, known_hosts ignored);
+// mpirun still applies the caller's host-key policy. When coreutils timeout is
+// missing the same ssh runs bare, matching sshdProbeCommand: ConnectTimeout
+// still bounds an unresponsive port, and a healthy worker is not failed for
+// lacking the helper.
 func launcherWaitScript() string {
 	return `
 [ -f /root/.ssh/id_rsa ] || { mkdir -p /root/.ssh && chmod 700 /root/.ssh && cp /tmp/mpi-ssh-raw/* /root/.ssh/ 2>/dev/null; chmod 600 /root/.ssh/id_rsa 2>/dev/null; }
@@ -64,28 +77,57 @@ fi
 # So skip our own endpoint and keep probing every worker.
 self=${HOSTNAME:-}
 [ -n "$self" ] || self=$(hostname 2>/dev/null)
+# Reachability only: StrictHostKeyChecking is off and known_hosts is ignored on
+# purpose. mpirun still applies the caller's host-key policy when it dials the
+# workers; this gate only asks whether port 22 answers from the launcher.
+start=$(date +%s)
+deadline=$((start + 1200))
 i=0
 ok=0
-while [ $i -lt 240 ]; do
+while :; do
+  now=$(date +%s)
+  remaining=$((deadline - now))
+  [ "$remaining" -gt 0 ] || break
   ok=1
   for h in $hosts; do
     case "$h" in
       "$self"|"$self".*) continue ;;
     esac
-    if ! timeout 10 ssh -n -o BatchMode=yes -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=5 "$h" true >/dev/null 2>&1; then
+    now=$(date +%s)
+    remaining=$((deadline - now))
+    [ "$remaining" -gt 0 ] || { ok=0; break; }
+    set -- ssh -n -o BatchMode=yes -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=5 "$h" true
+    if command -v timeout >/dev/null 2>&1; then
+      to=10
+      [ "$to" -gt "$remaining" ] && to=$remaining
+      [ "$to" -lt 1 ] && { ok=0; break; }
+      set -- timeout "$to" "$@"
+    fi
+    if ! "$@" >/dev/null 2>&1; then
       ok=0
       # Every tenth attempt, report which host is not answering and why: without
       # this, a blocked network path and a slow worker look identical and the
       # only signal is a bare 20-minute timeout.
       if [ $((i % 10)) -eq 0 ]; then
-        echo "waiting: $h has not answered sshd yet (attempt $((i+1))/240, $(($i*5))s)"
-        timeout 10 ssh -n -o BatchMode=yes -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=5 "$h" true 2>&1 | head -3 | sed 's/^/  ssh: /'
+        echo "waiting: $h has not answered sshd yet (attempt $((i+1)), $((now - start))s of 1200s)"
+        set -- ssh -n -o BatchMode=yes -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=5 "$h" true
+        if command -v timeout >/dev/null 2>&1; then
+          to=10
+          [ "$to" -gt "$remaining" ] && to=$remaining
+          [ "$to" -ge 1 ] && set -- timeout "$to" "$@"
+        fi
+        "$@" 2>&1 | head -3 | sed 's/^/  ssh: /'
       fi
     fi
   done
   [ "$ok" = "1" ] && break
+  now=$(date +%s)
+  remaining=$((deadline - now))
+  [ "$remaining" -gt 0 ] || break
   i=$((i+1))
-  sleep 5
+  sleep_for=5
+  [ "$sleep_for" -gt "$remaining" ] && sleep_for=$remaining
+  sleep "$sleep_for"
 done
 if [ "$ok" != "1" ]; then
   echo "ERROR: not every worker answered sshd within 20 minutes; refusing to start mpirun."
@@ -95,7 +137,7 @@ if [ "$ok" != "1" ]; then
   echo "  or running an init container has not; its pod events carry the cause"
   exit 1
 fi
-echo "workers answered sshd after $((i*5))s"
+echo "workers answered sshd after $(( $(date +%s) - start ))s"
 `
 }
 
@@ -239,11 +281,12 @@ func ApplyGangSchedulerToDependencies(deps []nvcrev1alpha1.DependencySpec, gs *n
 						inits, _ := podSpec[keyInitContainers].([]any)
 						podSpec[keyInitContainers] = append(inits, launcherWaitInitContainer(launcherImage(launcherJob)))
 					}
-					// The wait step covers launcher-to-worker reachability, so the
-					// catalog's one replacement pod (launcherJobBackoffLimit) would
-					// only add a second 20-minute wait while the gang holds its
-					// GPUs (see launcherJobBackoffLimitKAI). A backoffLimit other
-					// than the catalog's was set on purpose and is kept.
+					// The wait step covers launcher-to-worker reachability and the
+					// catalog already sets backoffLimit 0 (issue #545). Still lower
+					// a leftover legacyLauncherJobBackoffLimit so a custom runtime
+					// that still carries the pre-#545 value fails fast under KAI
+					// instead of adding a second 20-minute wait. A backoffLimit
+					// other than that legacy value was set on purpose and is kept.
 					setKAILauncherBackoffLimit(launcherJob)
 				}
 			}
@@ -259,7 +302,7 @@ func ApplyGangSchedulerToDependencies(deps []nvcrev1alpha1.DependencySpec, gs *n
 }
 
 // setKAILauncherBackoffLimit lowers the launcher Job's backoffLimit from the
-// catalog's launcherJobBackoffLimit to launcherJobBackoffLimitKAI. Any other
+// pre-#545 legacyLauncherJobBackoffLimit to launcherJobBackoffLimit. Any other
 // value, or none, is left as it is.
 func setKAILauncherBackoffLimit(launcherJob map[string]any) {
 	jobTemplate, ok := launcherJob[keyTemplate].(map[string]any)
@@ -270,8 +313,8 @@ func setKAILauncherBackoffLimit(launcherJob map[string]any) {
 	if !ok {
 		return
 	}
-	if limit, ok := jobSpec["backoffLimit"].(float64); ok && limit == launcherJobBackoffLimit {
-		jobSpec["backoffLimit"] = launcherJobBackoffLimitKAI
+	if limit, ok := jobSpec["backoffLimit"].(float64); ok && limit == legacyLauncherJobBackoffLimit {
+		jobSpec["backoffLimit"] = launcherJobBackoffLimit
 	}
 }
 

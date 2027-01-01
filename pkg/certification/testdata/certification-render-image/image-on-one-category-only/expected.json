@@ -23,6 +23,13 @@
         "kind": "initContainer",
         "name": "fix-ssh-permissions",
         "image": "registry.example.com/prebaked/nccl-tests:v1"
+      },
+      {
+        "dependency": "nccl-all-reduce-runtime",
+        "replicatedJob": "launcher",
+        "kind": "initContainer",
+        "name": "wait-for-workers",
+        "image": "registry.example.com/prebaked/nccl-tests:v1"
       }
     ]
   },
