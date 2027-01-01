@@ -1,0 +1,21 @@
+# Cache contains only a foreign Workflow with the certification label, while an
+# owned Workflow exists on the API server (not yet synced to cache). Filtering
+# ownership before checking len(owned) == 0 ensures the API server confirmation
+# still runs, finds and deletes only wf-owned, leaves wf-foreign intact, and
+# holds certificationFinalizer.
+workflowRefs: []
+workflows:
+  - name: wf-foreign
+    owned: false
+    labeled: true
+    finalizer: true
+    inCache: true
+    inAPI: true
+  - name: wf-owned
+    owned: true
+    labeled: true
+    finalizer: true
+    inCache: false
+    inAPI: true
+passes:
+  - {}

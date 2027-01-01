@@ -1,0 +1,14 @@
+# A foreign Workflow carries the same certification label and is even named in
+# a stale workflowRef, but is controlled by a different Certification UID. It
+# must neither be deleted nor block certificationFinalizer removal.
+workflowRefs:
+  - wf-foreign
+workflows:
+  - name: wf-foreign
+    owned: false
+    labeled: true
+    finalizer: true
+    inCache: true
+    inAPI: true
+passes:
+  - {}

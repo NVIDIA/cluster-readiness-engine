@@ -1,0 +1,18 @@
+{
+  "passes": [
+    {
+      "requeueAfter": "0s",
+      "deleteCalls": [],
+      "apiListReads": 1,
+      "updateCalls": 1,
+      "patchCalls": 0,
+      "finalizerStillHeld": false,
+      "remainingWorkflows": [
+        {
+          "name": "wf-foreign",
+          "terminating": false
+        }
+      ]
+    }
+  ]
+}

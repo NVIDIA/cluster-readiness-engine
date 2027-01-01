@@ -1,0 +1,28 @@
+{
+  "passes": [
+    {
+      "requeueAfter": "15s",
+      "deleteCalls": [
+        {
+          "name": "wf-owned",
+          "uid": "uid-wf-owned",
+          "resourceVersion": "2"
+        }
+      ],
+      "apiListReads": 1,
+      "updateCalls": 0,
+      "patchCalls": 0,
+      "finalizerStillHeld": true,
+      "remainingWorkflows": [
+        {
+          "name": "wf-foreign",
+          "terminating": false
+        },
+        {
+          "name": "wf-owned",
+          "terminating": true
+        }
+      ]
+    }
+  ]
+}

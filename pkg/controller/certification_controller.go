@@ -21,6 +21,7 @@ import (
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
+	"k8s.io/apimachinery/pkg/util/validation"
 	"k8s.io/client-go/tools/events"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -1867,6 +1868,17 @@ func (r *CertificationReconciler) getRequeueInterval() time.Duration {
 }
 
 // handleDeletion handles the cleanup when a Certification is being deleted.
+//
+// It deletes every Workflow controlled by this Certification and holds
+// certificationFinalizer until all of them are gone (issue #522). Because
+// WorkflowReconciler holds workflowFinalizer until its Jobs (and, through the
+// Job pod-drain barrier, their workload pods) and dependencies have finished
+// terminating, keeping certificationFinalizer until no owned Workflows remain
+// means `kubectl delete certification --wait` returns only once those
+// workloads have stopped, or have outlived the Job's 5-minute drain grace
+// period (podDrainGracePeriod). The grace expiry is deliberate so a stuck
+// Terminating pod cannot wedge deletion; it is a bound, not a hard guarantee
+// that every GPU is free the moment the Certification disappears.
 func (r *CertificationReconciler) handleDeletion(ctx context.Context, certification *nvcrev1alpha1.Certification) (ctrl.Result, error) {
 	log := logf.FromContext(ctx)
 
@@ -1876,48 +1888,134 @@ func (r *CertificationReconciler) handleDeletion(ctx context.Context, certificat
 
 	log.Info("Handling deletion of Certification")
 
-	// Delete all owned Workflows
-	for _, catStatus := range certification.Status.CategoryStatuses {
-		if catStatus.WorkflowRef == nil {
-			continue
-		}
-		ns := catStatus.WorkflowRef.Namespace
-		if ns == "" {
-			ns = certification.Namespace
-		}
-		workflow := &nvcrev1alpha1.Workflow{}
-		// Read live. A cache miss here would skip the delete and still drop the
-		// finalizer, leaving the Workflow behind for the garbage collector to
-		// pick up from the OwnerReference instead of deleting it outright.
-		if err := r.workflowReader().Get(ctx, client.ObjectKey{Namespace: ns, Name: catStatus.WorkflowRef.Name}, workflow); err == nil {
-			// Only delete Workflows this Certification actually created. A
-			// same-named foreign Workflow (a name collision, or a stale ref)
-			// must survive the finalizer.
-			if !metav1.IsControlledBy(workflow, certification) {
-				log.Info("Skipping Workflow not controlled by this Certification", "name", catStatus.WorkflowRef.Name)
-				continue
-			}
-			log.Info("Deleting owned Workflow", "name", catStatus.WorkflowRef.Name)
-			// The UID precondition closes the window between the ownership check
-			// above and this delete: if the owned Workflow was replaced by a
-			// same-named foreign one in between, the API server rejects the
-			// delete with a conflict and we leave the newcomer alone.
-			if err := r.Delete(ctx, workflow, client.Preconditions{UID: new(workflow.UID)}); err != nil &&
+	owned, err := r.listOwnedWorkflowsForDeletion(ctx, certification)
+	if err != nil {
+		return ctrl.Result{}, err
+	}
+
+	for i := range owned {
+		if owned[i].DeletionTimestamp.IsZero() {
+			log.Info("Deleting owned Workflow", "name", owned[i].Name)
+			// UID and ResourceVersion preconditions close the window between
+			// the ownership check and this delete. A same-named replacement
+			// (new UID) or a mutation that changed the controller reference
+			// while keeping the UID (new ResourceVersion) both conflict, so
+			// a stale cache entry cannot delete a Workflow this Certification
+			// no longer controls.
+			if err := r.Delete(ctx, &owned[i], client.Preconditions{
+				UID:             new(owned[i].UID),
+				ResourceVersion: new(owned[i].ResourceVersion),
+			}); err != nil &&
 				!apierrors.IsNotFound(err) && !apierrors.IsConflict(err) {
-				return ctrl.Result{}, fmt.Errorf("failed to delete Workflow %s: %w", catStatus.WorkflowRef.Name, err)
+				return ctrl.Result{}, fmt.Errorf("failed to delete Workflow %s: %w", owned[i].Name, err)
 			}
-		} else if !apierrors.IsNotFound(err) {
-			return ctrl.Result{}, fmt.Errorf("failed to get Workflow %s for deletion: %w", catStatus.WorkflowRef.Name, err)
 		}
 	}
 
+	if len(owned) > 0 {
+		log.Info("Waiting for Workflows to complete deletion before removing finalizer", "remaining", len(owned))
+		return ctrl.Result{RequeueAfter: r.getRequeueInterval()}, nil
+	}
+
 	log.Info("Removing finalizer from Certification")
+	// Update (not MergeFrom) keeps the resourceVersion precondition, so a
+	// concurrent finalizer write between this read and this write conflicts
+	// instead of being silently dropped. The Workflow tier uses MergeFrom for
+	// the same step; Certification keeps Update so that race stays closed.
 	controllerutil.RemoveFinalizer(certification, certificationFinalizer)
 	if err := r.Update(ctx, certification); err != nil {
 		return ctrl.Result{}, fmt.Errorf("failed to remove finalizer: %w", err)
 	}
 
 	return ctrl.Result{}, nil
+}
+
+// listOwnedWorkflowsForDeletion returns every Workflow controlled by
+// certification that still exists in the cluster.
+//
+// Workflows are listed by label first so a Workflow created before its
+// category status write landed is still found and deleted. An empty cached
+// result (including when the cache holds only foreign Workflows carrying the
+// same label) is confirmed against the API server before treating the drain as
+// complete, preventing cache lag from dropping certificationFinalizer early.
+// Any WorkflowRef recorded in status that was not returned by the label list
+// (for instance, if its certification label was removed) is also checked live.
+// Workflows not controlled by this Certification are always skipped so foreign
+// objects are neither deleted nor allowed to block deletion.
+//
+// When certification.Name is not a valid label value (Kubernetes names may be
+// longer than the 63-character label-value limit), the label selector is
+// skipped and Workflows are listed by namespace then filtered by ownership.
+// An empty ownership-filtered result still follows the finalizer-removal path.
+func (r *CertificationReconciler) listOwnedWorkflowsForDeletion(
+	ctx context.Context, certification *nvcrev1alpha1.Certification,
+) ([]nvcrev1alpha1.Workflow, error) {
+	log := logf.FromContext(ctx)
+
+	listOpts := []client.ListOption{
+		client.InNamespace(certification.Namespace),
+	}
+	if len(validation.IsValidLabelValue(certification.Name)) == 0 {
+		listOpts = append(listOpts, client.MatchingLabels{labelCertification: certification.Name})
+	}
+	workflowList := &nvcrev1alpha1.WorkflowList{}
+	if err := r.List(ctx, workflowList, listOpts...); err != nil {
+		return nil, fmt.Errorf("failed to list Workflows for deletion: %w", err)
+	}
+	owned := filterOwnedWorkflows(workflowList.Items, certification)
+	if len(owned) == 0 {
+		workflowList = &nvcrev1alpha1.WorkflowList{}
+		if err := r.workflowReader().List(ctx, workflowList, listOpts...); err != nil {
+			return nil, fmt.Errorf("failed to confirm Workflows for deletion: %w", err)
+		}
+		owned = filterOwnedWorkflows(workflowList.Items, certification)
+	}
+
+	seen := make(map[client.ObjectKey]struct{}, len(owned))
+	for i := range owned {
+		seen[client.ObjectKeyFromObject(&owned[i])] = struct{}{}
+	}
+
+	for _, catStatus := range certification.Status.CategoryStatuses {
+		if catStatus.WorkflowRef == nil || catStatus.WorkflowRef.Name == "" {
+			continue
+		}
+		ns := catStatus.WorkflowRef.Namespace
+		if ns == "" {
+			ns = certification.Namespace
+		}
+		key := client.ObjectKey{Namespace: ns, Name: catStatus.WorkflowRef.Name}
+		if _, ok := seen[key]; ok {
+			continue
+		}
+		seen[key] = struct{}{}
+
+		workflow := &nvcrev1alpha1.Workflow{}
+		if err := r.workflowReader().Get(ctx, key, workflow); err != nil {
+			if apierrors.IsNotFound(err) {
+				continue
+			}
+			return nil, fmt.Errorf("failed to get Workflow %s for deletion: %w", key.Name, err)
+		}
+		if !metav1.IsControlledBy(workflow, certification) {
+			log.Info("Skipping Workflow not controlled by this Certification", "name", key.Name)
+			continue
+		}
+		owned = append(owned, *workflow)
+	}
+
+	return owned, nil
+}
+
+// filterOwnedWorkflows returns the subset of items controlled by certification.
+func filterOwnedWorkflows(items []nvcrev1alpha1.Workflow, certification *nvcrev1alpha1.Certification) []nvcrev1alpha1.Workflow {
+	var owned []nvcrev1alpha1.Workflow
+	for i := range items {
+		if metav1.IsControlledBy(&items[i], certification) {
+			owned = append(owned, items[i])
+		}
+	}
+	return owned
 }
 
 // derefInt32 returns the value pointed to by p, or 0 if p is nil.

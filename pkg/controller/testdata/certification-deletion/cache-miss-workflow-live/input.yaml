@@ -1,0 +1,14 @@
+# Workflow was created right before Certification deletion: neither recorded in
+# status.categoryStatuses nor observed by the informer cache yet. The cached
+# label list returns empty, so handleDeletion must confirm against APIReader,
+# delete the live Workflow, hold certificationFinalizer, and requeue.
+workflowRefs: []
+workflows:
+  - name: wf-1
+    owned: true
+    labeled: true
+    finalizer: true
+    inCache: false
+    inAPI: true
+passes:
+  - {}

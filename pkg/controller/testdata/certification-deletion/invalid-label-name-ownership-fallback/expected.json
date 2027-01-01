@@ -1,0 +1,42 @@
+{
+  "passes": [
+    {
+      "requeueAfter": "15s",
+      "deleteCalls": [
+        {
+          "name": "wf-owned",
+          "uid": "uid-wf-owned",
+          "resourceVersion": "1"
+        }
+      ],
+      "apiListReads": 0,
+      "updateCalls": 0,
+      "patchCalls": 0,
+      "finalizerStillHeld": true,
+      "remainingWorkflows": [
+        {
+          "name": "wf-owned",
+          "terminating": true
+        },
+        {
+          "name": "wf-foreign",
+          "terminating": false
+        }
+      ]
+    },
+    {
+      "requeueAfter": "0s",
+      "deleteCalls": [],
+      "apiListReads": 1,
+      "updateCalls": 1,
+      "patchCalls": 0,
+      "finalizerStillHeld": false,
+      "remainingWorkflows": [
+        {
+          "name": "wf-foreign",
+          "terminating": false
+        }
+      ]
+    }
+  ]
+}

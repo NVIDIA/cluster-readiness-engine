@@ -1,0 +1,14 @@
+{
+  "passes": [
+    {
+      "requeueAfter": "0s",
+      "error": "failed to confirm Workflows for deletion: injected: api server unavailable",
+      "deleteCalls": [],
+      "apiListReads": 1,
+      "updateCalls": 0,
+      "patchCalls": 0,
+      "finalizerStillHeld": true,
+      "remainingWorkflows": []
+    }
+  ]
+}

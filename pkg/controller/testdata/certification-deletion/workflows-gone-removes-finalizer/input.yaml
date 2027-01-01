@@ -1,0 +1,7 @@
+# All child Workflows are already gone when Certification deletion runs:
+# confirms empty list via API server and removes certificationFinalizer.
+workflowRefs:
+  - wf-1
+workflows: []
+passes:
+  - {}

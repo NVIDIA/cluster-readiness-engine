@@ -1,0 +1,17 @@
+# Owned Workflow lacks the certification label (e.g. stripped manually), but is
+# referenced by status.categoryStatuses[].workflowRef. Fallback live Get still
+# finds, deletes, and waits for it before removing certificationFinalizer.
+workflowRefs:
+  - wf-1
+workflows:
+  - name: wf-1
+    owned: true
+    labeled: false
+    finalizer: true
+    inCache: true
+    inAPI: true
+passes:
+  - {}
+  - {}
+  - removeWorkflows:
+      - wf-1
