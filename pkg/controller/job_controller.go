@@ -1348,6 +1348,10 @@ func (r *JobReconciler) checkPerformanceThresholds(ctx context.Context, job *nvc
 					"missingKeys", missing, "message", msg)
 				if err := r.setJobValidationStatus(ctx, job, metav1.ConditionTrue, reasonMeasurementUnavailable, msg); err != nil {
 					log.Error(err, "Failed to set ValidationFailed for unavailable measurement")
+					// Requeue so a failed status write is retried. Returning false
+					// would leave ValidationFailed unset until an informer resync,
+					// and the BandwidthMeasurement Complete watch will not fire again.
+					return true
 				}
 				return false
 			}

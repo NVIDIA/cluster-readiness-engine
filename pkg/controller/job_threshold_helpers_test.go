@@ -15,15 +15,36 @@ import (
 // throughout this file's fixtures.
 const testMetricBusBandwidth = "busBandwidthGBps"
 
+const (
+	testThresholdBusBandwidth = "value >= 900"
+	testThresholdGoodputRatio = "value >= 0.9"
+	testThresholdAlgBandwidth = "value >= 400"
+)
+
 func TestMissingJobThresholdKeys(t *testing.T) {
 	t.Parallel()
 
 	missing := missingJobThresholdKeys(
-		map[string]string{testMetricBusBandwidth: "value >= 900", testMetricGoodputRatio: "value >= 0.9"},
+		map[string]string{testMetricBusBandwidth: testThresholdBusBandwidth, testMetricGoodputRatio: testThresholdGoodputRatio},
 		map[string]float64{testMetricBusBandwidth: 1000},
 	)
 	if len(missing) != 1 || missing[0] != testMetricGoodputRatio {
 		t.Fatalf("missing = %v, want [goodputRatio]", missing)
+	}
+
+	// Two simultaneously missing keys must stay sorted so MeasurementTimeout
+	// messages and logs stay deterministic across map iteration order.
+	missing = missingJobThresholdKeys(
+		map[string]string{
+			testMetricGoodputRatio: testThresholdGoodputRatio,
+			testMetricBusBandwidth: testThresholdBusBandwidth,
+			metricKeyAlgBandwidth:  testThresholdAlgBandwidth,
+		},
+		nil,
+	)
+	want := []string{metricKeyAlgBandwidth, testMetricBusBandwidth, testMetricGoodputRatio}
+	if len(missing) != len(want) || missing[0] != want[0] || missing[1] != want[1] || missing[2] != want[2] {
+		t.Fatalf("missing = %v, want %v", missing, want)
 	}
 }
 
@@ -33,7 +54,7 @@ func TestIsJobAwaitingThresholdEvaluation(t *testing.T) {
 	job := &nvcrev1alpha1.Job{
 		Name: testJobName, Namespace: testNS,
 		Spec: nvcrev1alpha1.JobSpec{
-			Thresholds: map[string]string{testMetricBusBandwidth: "value >= 900"},
+			Thresholds: map[string]string{testMetricBusBandwidth: testThresholdBusBandwidth},
 		},
 		Status: nvcrev1alpha1.JobStatus{
 			Conditions: []metav1.Condition{{
@@ -81,5 +102,26 @@ func TestBandwidthMeasurementUnavailableNilAndEmpty(t *testing.T) {
 	msg, ok := bandwidthMeasurementUnavailable(bm)
 	if !ok || msg != "BandwidthMeasurement "+testJobName+"-bandwidth completed without final results" {
 		t.Fatalf("empty reason/message: got (%q, %v), want clean message and true", msg, ok)
+	}
+
+	// A measurement that did produce final results must not be treated as
+	// unavailable. checkPerformanceThresholds never reaches this helper when
+	// BandwidthFinal is true (the keys are already measured), so pin the
+	// guard here directly.
+	final := &nvcrev1alpha1.BandwidthMeasurement{
+		Name: testJobName + "-bandwidth",
+		Status: nvcrev1alpha1.BandwidthMeasurementStatus{
+			Results: []nvcrev1alpha1.BandwidthResult{{
+				SizeBytes: 1024, AlgBW: "80", BusBW: "70",
+			}},
+			Conditions: []metav1.Condition{{
+				Type:   nvcrev1alpha1.BandwidthMeasurementComplete,
+				Status: metav1.ConditionTrue,
+				Reason: reasonBandwidthJobSucceeded,
+			}},
+		},
+	}
+	if msg, ok := bandwidthMeasurementUnavailable(final); ok || msg != "" {
+		t.Fatalf("BandwidthFinal measurement: got (%q, %v), want (\"\", false)", msg, ok)
 	}
 }

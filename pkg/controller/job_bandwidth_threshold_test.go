@@ -6,6 +6,7 @@ package controller
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"testing"
 	"time"
 
@@ -16,6 +17,7 @@ import (
 	"k8s.io/client-go/tools/events"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
+	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
 	"sigs.k8s.io/yaml"
 
 	nvcrev1alpha1 "github.com/NVIDIA/cluster-readiness-engine/api/v1alpha1"
@@ -186,4 +188,80 @@ func TestCheckPerformanceThresholdsBandwidth(t *testing.T) {
 		tc.Actual = string(b) + "\n"
 		return nil
 	})
+}
+
+// TestCheckPerformanceThresholdsBandwidthStatusWriteFailure pins that a failed
+// ValidationFailed write on the MeasurementUnavailable path requeues so the
+// next reconcile retries the write. Returning false would leave the Job without
+// a verdict until an informer resync, because the BandwidthMeasurement Complete
+// watch does not fire again.
+func TestCheckPerformanceThresholdsBandwidthStatusWriteFailure(t *testing.T) {
+	scheme := runtime.NewScheme()
+	if err := nvcrev1alpha1.AddToScheme(scheme); err != nil {
+		t.Fatal(err)
+	}
+
+	jobName := "j"
+	jobRef := corev1.TypedLocalObjectReference{Kind: kindJob, Name: jobName}
+	job := &nvcrev1alpha1.Job{
+		Name: jobName, Namespace: "ns", UID: currentJobUID, Generation: 1,
+		Spec: nvcrev1alpha1.JobSpec{
+			Thresholds: map[string]string{metricKeyBusBandwidth: "value >= 400"},
+		},
+		Status: nvcrev1alpha1.JobStatus{
+			Conditions: []metav1.Condition{{
+				Type:               nvcrev1alpha1.JobSucceeded,
+				Status:             metav1.ConditionTrue,
+				Reason:             ReasonWorkloadCompleted,
+				LastTransitionTime: metav1.NewTime(time.Now().Add(-time.Second)),
+				ObservedGeneration: 1,
+			}},
+		},
+	}
+	bm := &nvcrev1alpha1.BandwidthMeasurement{
+		Name: jobName + "-bandwidth", Namespace: "ns",
+		Annotations: map[string]string{annotationJobUID: currentJobUID},
+		Spec:        nvcrev1alpha1.BandwidthMeasurementSpec{JobRef: jobRef},
+		Status: nvcrev1alpha1.BandwidthMeasurementStatus{
+			Conditions: []metav1.Condition{{
+				Type:               nvcrev1alpha1.BandwidthMeasurementComplete,
+				Status:             metav1.ConditionTrue,
+				Reason:             "NoDataCollected",
+				Message:            "no rows",
+				LastTransitionTime: metav1.Now(),
+			}},
+		},
+	}
+
+	blocked := errors.New("simulated status failure")
+	bmIndex := func(obj client.Object) []string {
+		return []string{obj.(*nvcrev1alpha1.BandwidthMeasurement).Spec.JobRef.Name}
+	}
+	c := fake.NewClientBuilder().WithScheme(scheme).
+		WithStatusSubresource(&nvcrev1alpha1.Job{}).
+		WithIndex(&nvcrev1alpha1.BandwidthMeasurement{}, measurementJobRefIndexField, bmIndex).
+		WithInterceptorFuncs(interceptor.Funcs{
+			SubResourceUpdate: func(context.Context, client.Client, string, client.Object, ...client.SubResourceUpdateOption) error {
+				return blocked
+			},
+		}).
+		WithObjects(job, bm).Build()
+
+	ctx := context.Background()
+	if err := c.Get(ctx, client.ObjectKeyFromObject(job), job); err != nil {
+		t.Fatal(err)
+	}
+
+	r := &JobReconciler{Client: c, Scheme: scheme, Recorder: events.NewFakeRecorder(10)}
+	if !r.checkPerformanceThresholds(ctx, job) {
+		t.Fatal("expected requeue=true when ValidationFailed status write fails")
+	}
+
+	got := &nvcrev1alpha1.Job{}
+	if err := c.Get(ctx, client.ObjectKeyFromObject(job), got); err != nil {
+		t.Fatal(err)
+	}
+	if cond := meta.FindStatusCondition(got.Status.Conditions, nvcrev1alpha1.JobValidationFailed); cond != nil {
+		t.Fatalf("ValidationFailed should remain unset after a failed write, got %+v", cond)
+	}
 }

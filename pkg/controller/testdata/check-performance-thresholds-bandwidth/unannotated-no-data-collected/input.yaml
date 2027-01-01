@@ -1,0 +1,11 @@
+# A legacy or hand-created BandwidthMeasurement without nvcre.nvidia.com/job-uid
+# still measures this Job by name (measuresJob). When it is already
+# Complete/NoDataCollected, threshold validation fails immediately with
+# MeasurementUnavailable, same as an annotated measurement for this attempt.
+# Contrast earlier-job-no-data-ignored/, where a mismatched UID is ignored.
+thresholds:
+  busBandwidthGBps: "value >= 400"
+bandwidthComplete: true
+bandwidthReason: NoDataCollected
+bandwidthMessage: "no rows"
+bandwidthUnannotated: true
