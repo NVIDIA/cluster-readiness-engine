@@ -1926,10 +1926,7 @@ func buildNodeResults(wf *nvcrev1alpha1.Workflow, failedNodes []nvcrev1alpha1.Fa
 		if g.Phase == nvcrev1alpha1.GroupFailed {
 			groupStatus = statusFailed
 		}
-		rack := ""
-		if len(g.Domains) > 0 {
-			rack = g.Domains[0]
-		}
+		nodeRack := nodeRacksForGroup(g)
 		for _, node := range g.Nodes {
 			nodeStatus := groupStatus
 			if failedSet[node] {
@@ -1938,12 +1935,46 @@ func buildNodeResults(wf *nvcrev1alpha1.Workflow, failedNodes []nvcrev1alpha1.Fa
 			results = append(results, report.NodeResultReport{
 				Name:   node,
 				Group:  g.Name,
-				Rack:   rack,
+				Rack:   nodeRack[node],
 				Status: nodeStatus,
 			})
 		}
 	}
 	return results
+}
+
+// nodeRacksForGroup returns each node's topology domain for a group.
+// Single-domain groups use that domain for every node. Multi-domain groups
+// use DomainNodes when present. Otherwise the rack is UnknownRack so a
+// consumer can tell "clique unknown" from "no topology on this run".
+func nodeRacksForGroup(g nvcrev1alpha1.GroupStatus) map[string]string {
+	out := make(map[string]string, len(g.Nodes))
+	if len(g.Domains) == 1 {
+		d := g.Domains[0]
+		for _, node := range g.Nodes {
+			out[node] = d
+		}
+		return out
+	}
+	if len(g.DomainNodes) > 0 {
+		for d, nodes := range g.DomainNodes {
+			for _, node := range nodes {
+				out[node] = d
+			}
+		}
+		for _, node := range g.Nodes {
+			if _, ok := out[node]; !ok {
+				out[node] = report.UnknownRack
+			}
+		}
+		return out
+	}
+	if len(g.Domains) > 1 {
+		for _, node := range g.Nodes {
+			out[node] = report.UnknownRack
+		}
+	}
+	return out
 }
 
 // --- status ---

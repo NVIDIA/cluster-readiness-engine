@@ -1,0 +1,26 @@
+[
+  {
+    "name": "clique-a",
+    "total": 6,
+    "validated": 6,
+    "passed": false
+  },
+  {
+    "name": "clique-b",
+    "total": 2,
+    "validated": 1,
+    "passed": false
+  },
+  {
+    "name": "clique-c",
+    "total": 2,
+    "validated": 2,
+    "passed": true
+  },
+  {
+    "name": "clique-d",
+    "total": 2,
+    "validated": 2,
+    "passed": true
+  }
+]

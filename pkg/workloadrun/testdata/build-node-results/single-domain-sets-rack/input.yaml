@@ -1,0 +1,14 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+
+# Single-domain groups know each node's exact rack and record it.
+groups:
+  - name: group-0
+    nodes: ["a1", "a2"]
+    domains: ["clique-a"]
+    phase: Succeeded
+  - name: group-1
+    nodes: ["b1", "b2"]
+    domains: ["clique-b"]
+    phase: Failed
+failedNodes: ["b1"]

@@ -1,0 +1,19 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+
+# Issue #471 Case 1 rendered: clique-a keeps 2/2, clique-b shows 1/2, both
+# with fail marks because the group failed.
+cliques:
+  - name: clique-a
+    total: 2
+    validated: 2
+    passed: false
+  - name: clique-b
+    total: 2
+    validated: 1
+    passed: false
+groups:
+  - group: group-0
+    groupName: "clique-a (4 nodes)"
+    nodes: [a1, a2, b1, b2]
+    failed: true

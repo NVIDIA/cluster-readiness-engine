@@ -1,0 +1,19 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+
+# Three uneven cliques with two failed nodes and no explicit Failed phase.
+# DomainNodes attributes b1 to clique-b and c1 to clique-c; clique-a keeps
+# its single node validated.
+groups:
+  - name: group-0
+    nodes: ["a1", "b1", "b2", "b3", "c1", "c2"]
+    domains: ["clique-a", "clique-b", "clique-c"]
+    domainNodeCounts:
+      clique-a: 1
+      clique-b: 3
+      clique-c: 2
+    domainNodes:
+      clique-a: ["a1"]
+      clique-b: ["b1", "b2", "b3"]
+      clique-c: ["c1", "c2"]
+failedNodes: ["b1", "c1"]

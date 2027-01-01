@@ -1,0 +1,17 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+
+# Issue #471 Case 2: threshold or workload failure records every node. With
+# DomainNodes each failure lands in its own clique, so both report 0/2.
+groups:
+  - name: group-0
+    nodes: ["a1", "a2", "b1", "b2"]
+    domains: ["clique-a", "clique-b"]
+    domainNodeCounts:
+      clique-a: 2
+      clique-b: 2
+    domainNodes:
+      clique-a: ["a1", "a2"]
+      clique-b: ["b1", "b2"]
+    phase: Failed
+failedNodes: ["a1", "a2", "b1", "b2"]

@@ -1,0 +1,26 @@
+[
+  {
+    "name": "a1",
+    "group": "group-0",
+    "rack": "unknown",
+    "status": "Failed"
+  },
+  {
+    "name": "a2",
+    "group": "group-0",
+    "rack": "unknown",
+    "status": "Failed"
+  },
+  {
+    "name": "b1",
+    "group": "group-0",
+    "rack": "unknown",
+    "status": "Failed"
+  },
+  {
+    "name": "b2",
+    "group": "group-0",
+    "rack": "unknown",
+    "status": "Failed"
+  }
+]
