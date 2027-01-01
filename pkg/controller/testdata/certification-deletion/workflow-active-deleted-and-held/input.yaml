@@ -1,0 +1,19 @@
+# Pass 1: active owned Workflow is deleted; finalizer stays held and requeues.
+# Pass 2: Workflow is now terminating (holding workflowFinalizer); no duplicate
+# Delete is issued, finalizer stays held and requeues.
+# Pass 3: Workflow has finished terminating and is gone; API server confirms an
+# empty list and certificationFinalizer is removed.
+workflowRefs:
+  - wf-1
+workflows:
+  - name: wf-1
+    owned: true
+    labeled: true
+    finalizer: true
+    inCache: true
+    inAPI: true
+passes:
+  - {}
+  - {}
+  - removeWorkflows:
+      - wf-1

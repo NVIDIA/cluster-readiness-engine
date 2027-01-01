@@ -1,0 +1,22 @@
+# Certification names may exceed the 63-character label-value limit. Discovery
+# must list by namespace and filter by ownership instead of MatchingLabels, then
+# delete the owned Workflow and hold the finalizer until it is gone.
+certificationName: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+workflowRefs: []
+workflows:
+  - name: wf-owned
+    owned: true
+    labeled: true
+    finalizer: true
+    inCache: true
+    inAPI: true
+  - name: wf-foreign
+    owned: false
+    labeled: true
+    finalizer: true
+    inCache: true
+    inAPI: true
+passes:
+  - {}
+  - removeWorkflows:
+      - wf-owned

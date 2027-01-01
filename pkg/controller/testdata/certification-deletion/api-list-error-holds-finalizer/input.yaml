@@ -1,0 +1,8 @@
+# Transient error when confirming an empty Workflow list against the API server
+# must fail the reconcile and keep certificationFinalizer held rather than
+# assuming the Workflows are gone.
+workflowRefs: []
+workflows: []
+apiListError: "injected: api server unavailable"
+passes:
+  - {}

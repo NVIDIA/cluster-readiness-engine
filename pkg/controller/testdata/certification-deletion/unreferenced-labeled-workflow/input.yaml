@@ -1,0 +1,15 @@
+# Owned Workflow was created before status.categoryStatuses was written, so
+# workflowRefs is empty. Label-based discovery still finds it, deletes it, and
+# holds certificationFinalizer until it disappears.
+workflowRefs: []
+workflows:
+  - name: wf-1
+    owned: true
+    labeled: true
+    finalizer: true
+    inCache: true
+    inAPI: true
+passes:
+  - {}
+  - removeWorkflows:
+      - wf-1

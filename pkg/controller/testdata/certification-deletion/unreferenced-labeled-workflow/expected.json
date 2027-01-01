@@ -1,0 +1,33 @@
+{
+  "passes": [
+    {
+      "requeueAfter": "15s",
+      "deleteCalls": [
+        {
+          "name": "wf-1",
+          "uid": "uid-wf-1",
+          "resourceVersion": "1"
+        }
+      ],
+      "apiListReads": 0,
+      "updateCalls": 0,
+      "patchCalls": 0,
+      "finalizerStillHeld": true,
+      "remainingWorkflows": [
+        {
+          "name": "wf-1",
+          "terminating": true
+        }
+      ]
+    },
+    {
+      "requeueAfter": "0s",
+      "deleteCalls": [],
+      "apiListReads": 1,
+      "updateCalls": 1,
+      "patchCalls": 0,
+      "finalizerStillHeld": false,
+      "remainingWorkflows": []
+    }
+  ]
+}

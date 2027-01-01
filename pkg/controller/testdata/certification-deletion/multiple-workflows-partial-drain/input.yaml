@@ -1,0 +1,24 @@
+# Multiple owned Workflows drain at different speeds: wf-1 has no finalizer and
+# disappears on pass 1 while wf-2 holds workflowFinalizer through pass 2.
+# certificationFinalizer stays held until wf-2 is also gone on pass 3.
+workflowRefs:
+  - wf-1
+  - wf-2
+workflows:
+  - name: wf-1
+    owned: true
+    labeled: true
+    finalizer: false
+    inCache: true
+    inAPI: true
+  - name: wf-2
+    owned: true
+    labeled: true
+    finalizer: true
+    inCache: true
+    inAPI: true
+passes:
+  - {}
+  - {}
+  - removeWorkflows:
+      - wf-2
