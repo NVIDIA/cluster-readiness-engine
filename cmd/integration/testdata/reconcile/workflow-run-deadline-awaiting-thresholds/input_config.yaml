@@ -1,0 +1,19 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+
+# Issue #521 / PR #687: past the run deadline a Job that recorded execution
+# success but never finished threshold evaluation must fail with
+# RunDeadlineExceeded rather than completing the group as Succeeded.
+waitFor:
+  kind: Job
+  name: test-workflow-run-deadline-job
+  namespace: default
+  condition: Failed
+  reason: RunDeadlineExceeded
+collect:
+  - kind: Job
+    name: test-workflow-run-deadline-job
+    namespace: default
+  - kind: Workflow
+    name: test-workflow-run-deadline
+    namespace: default
