@@ -714,6 +714,15 @@ type GroupStatus struct {
 	// +optional
 	DomainNodeCounts map[string]int `json:"domainNodeCounts,omitempty"`
 
+	// domainNodes lists the nodes in this group per topology domain, keyed
+	// by domain value. Populated at partition time alongside domainNodeCounts
+	// so reports can attribute each node (and each failure) to its own clique
+	// without fetching Node objects. Absent on Workflows whose status was
+	// written before this field existed; report builders then fall back to
+	// domainNodeCounts alone.
+	// +optional
+	DomainNodes map[string][]string `json:"domainNodes,omitempty"`
+
 	// overflow indicates this group contains borrowed nodes and must wait
 	// for the jobs using those nodes to complete before launching.
 	// +optional

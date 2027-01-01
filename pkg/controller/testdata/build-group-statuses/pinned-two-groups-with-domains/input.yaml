@@ -3,8 +3,8 @@
 
 # The ordinary Pinned shape, kept alongside the Unpinned one so the empty-group
 # case reads as a variation rather than the only thing covered. group-1 spans
-# two cliques, which is the only condition under which DomainNodeCounts is
-# populated at all.
+# two cliques, which is the only condition under which DomainNodeCounts and
+# DomainNodes are populated at all.
 groups:
   - name: group-0
     nodes: ["node-a", "node-b"]

@@ -141,7 +141,7 @@ gangScheduler is configured with queue "team-a" but TrainingRuntime "nccl-runtim
 | `orchestration.resolvedFabric` | string | The network fabric resolved for this Workflow's `when.fabric` overrides: detected on AWS GB300, otherwise the platform default. Set only when an override matches on `when.fabric`, and read back on every later reconcile so the Jobs get the same overrides as the dependencies. Empty on a Workflow created by a Certification or WorkloadRun, whose own status records the fabric |
 | `orchestration.placement` | string | The resolved placement mode for this run, `Pinned` or `Unpinned` |
 | `orchestration.appliedOverrides` | []AppliedOverride | Which spec overrides matched and were applied |
-| `orchestration.groups` | []GroupStatus | Per-group job status for the current iteration |
+| `orchestration.groups` | []GroupStatus | Per-group job status for the current iteration. Multi-domain groups record `domainNodeCounts` and `domainNodes` (node lists per topology domain) at partition time so reports can attribute each node to its own clique without reading Node objects |
 
 ## Placement
 
