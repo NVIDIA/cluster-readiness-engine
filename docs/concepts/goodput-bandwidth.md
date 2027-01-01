@@ -36,10 +36,10 @@ Samples taken while the Job runs are provisional. When the Job succeeds, the mea
 
 ### Thresholds
 
-Each catalog entry defines expected bandwidth thresholds per GPU architecture. A `Job` that fails to meet its threshold is marked failed, which propagates up through `Workflow` to `Certification`.
+Catalog entries set no bandwidth or goodput threshold. You set them in a category's `options.thresholds` on a Certification, or in `spec.thresholds` on a WorkloadRun. A `Job` that misses a threshold is marked failed, which propagates up through `Workflow` to `Certification`.
 
 Bandwidth thresholds are evaluated only once the measurement is complete with final results (`Complete` reason `JobSucceeded`). A measurement that completed without them (`NoDataCollected`, `LogsUnavailable`) never passes a threshold. See [BandwidthMeasurement](../api-reference/bandwidth-measurement.md#how-it-works).
 
 ### Report
 
-`nvcrectl certification report` and `nvcrectl workloadrun report` display measured vs. expected bandwidth with a pass/fail indicator per collective operation.
+`nvcrectl certification report` and `nvcrectl workloadrun report` display the measured bandwidth per collective operation. A group below your `busBandwidthGBps` threshold is marked `LOW`.

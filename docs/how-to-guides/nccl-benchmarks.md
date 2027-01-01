@@ -19,7 +19,19 @@ spec:
       variant: nccl-alltoall
 ```
 
-The controller measures bus bandwidth for each collective and compares against per-architecture thresholds.
+The controller measures bus bandwidth for each collective. It compares the result with a minimum only if you set one:
+
+```yaml
+spec:
+  categories:
+    - domain: communication
+      variant: nccl-all-reduce
+      options:
+        thresholds:
+          busBandwidthGBps: "value >= 300"
+```
+
+No bandwidth threshold ships by default, so without one a slow run still passes. The right value depends on your fabric and node count.
 
 ## Via WorkloadRun (ad hoc)
 
@@ -43,4 +55,4 @@ spec:
 
 ## Interpreting results
 
-The report shows measured bus bandwidth (GB/s) versus the expected threshold for the detected GPU architecture. Results below threshold indicate a network problem — degraded links, misconfigured EFA/RoCE, or a faulty NIC.
+The report shows measured bus bandwidth (GB/s). Compare it with what your fabric should deliver. Low results indicate a network problem — degraded links, misconfigured EFA/RoCE, or a faulty NIC.
